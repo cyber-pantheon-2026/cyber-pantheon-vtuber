@@ -69,6 +69,8 @@ export interface Translations {
   cameraPanX: string;
   cameraPanY: string;
   cameraReset: string;
+  cameraPresetFull: string;
+  cameraPresetUpper: string;
   cameraHint: string;
   loadModelBtn: string;
   resetModelBtn: string;
@@ -171,6 +173,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     cameraPanX: '水平位移',
     cameraPanY: '垂直位移',
     cameraReset: '重設構圖',
+    cameraPresetFull: '完整全身',
+    cameraPresetUpper: '上半身特寫',
     cameraHint: '左鍵拖曳旋轉，按住 Shift 加左鍵拖曳平移，滾輪縮放視角。',
     loadModelBtn: '匯入外部 .vrm / .glb 模型',
     resetModelBtn: '還原預設哈基米',
@@ -280,6 +284,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     cameraPanX: 'Pan X',
     cameraPanY: 'Pan Y',
     cameraReset: 'Reset Camera',
+    cameraPresetFull: 'Full Body',
+    cameraPresetUpper: 'Upper Body',
     cameraHint: 'Left-drag to orbit, Shift + left-drag to pan, scroll to zoom.',
     loadModelBtn: 'Load External .vrm / .glb Model',
     resetModelBtn: 'Reset to Default Gemini',
@@ -389,6 +395,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     cameraPanX: '横位置',
     cameraPanY: '縦位置',
     cameraReset: '構図を初期化',
+    cameraPresetFull: '全身表示',
+    cameraPresetUpper: '上半身アップ',
     cameraHint: '左ドラッグで回転、Shift＋左ドラッグで平行移動、ホイールで拡大縮小。',
     loadModelBtn: '外部 .vrm / .glb モデルを読込',
     resetModelBtn: '初期ハキミに戻す',

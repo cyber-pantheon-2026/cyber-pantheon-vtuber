@@ -505,6 +505,36 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           <span>{t.cameraReset}</span>
         </button>
       </div>
+      <div className="preset-grid" style={{ marginBottom: '0.65rem' }}>
+        <button
+          type="button"
+          className="preset-btn"
+          data-testid="cam-preset-full"
+          onClick={() =>
+            setCamera(
+              studioMode === '2d'
+                ? { zoom: 1.0, panX: 0, panY: 0 }
+                : { zoom: 0.52, panX: 0, panY: -0.32 }
+            )
+          }
+        >
+          <span>{t.cameraPresetFull}</span>
+        </button>
+        <button
+          type="button"
+          className="preset-btn"
+          data-testid="cam-preset-upper"
+          onClick={() =>
+            setCamera(
+              studioMode === '2d'
+                ? { zoom: 1.95, panX: 0, panY: 0.48 }
+                : { zoom: 1.0, panX: 0, panY: 0 }
+            )
+          }
+        >
+          <span>{t.cameraPresetUpper}</span>
+        </button>
+      </div>
       <div className="sliders-list">
         <label className="slider-row">
           <div className="slider-head">
@@ -706,7 +736,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             />
           )}
 
-          <EmoteOverlay preset={activePreset} camera={camera} />
+          <EmoteOverlay preset={activePreset} camera={camera} studioMode={studioMode} />
 
           <div className="stage-overlay-pill">
             <span className={`live-dot ${trackingSource === 'webcam' ? 'cam' : ''}`} />

@@ -1,21 +1,31 @@
 import React from 'react';
-import { CameraConfig, ExpressionPresetId } from '../types';
+import { CameraConfig, ExpressionPresetId, StudioMode } from '../types';
 
 interface EmoteOverlayProps {
   preset: ExpressionPresetId;
   camera?: CameraConfig;
+  studioMode?: StudioMode;
 }
 
-export const EmoteOverlay: React.FC<EmoteOverlayProps> = ({ preset, camera }) => {
+export const EmoteOverlay: React.FC<EmoteOverlayProps> = ({ preset, camera, studioMode = '3d' }) => {
   if (preset === 'neutral') return null;
 
   const panX = camera?.panX ?? 0;
   const panY = camera?.panY ?? 0;
   const zoom = camera?.zoom ?? 1;
-  const clampedScale = Math.max(0.55, Math.min(1.65, zoom));
-  const anchorStyle: React.CSSProperties = {
-    transform: `translate(calc(-50% + ${panX * 100}%), calc(-50% + ${panY * 100}%)) scale(${clampedScale})`,
-  };
+  const clampedScale = Math.max(0.55, Math.min(1.65, studioMode === '2d' ? zoom * 0.78 : zoom));
+
+  // In 2D 1024x1792 full-body portrait, head sits at -32% from center -> lock emotes mathematically to head!
+  const anchorStyle: React.CSSProperties =
+    studioMode === '2d'
+      ? {
+          top: `${50 + panY * 100 - 31 * zoom}%`,
+          left: `${50 + panX * 100}%`,
+          transform: `translate(-50%, -50%) scale(${clampedScale})`,
+        }
+      : {
+          transform: `translate(calc(-50% + ${panX * 100}%), calc(-50% + ${panY * 100}%)) scale(${clampedScale})`,
+        };
 
   return (
     <div className={`emote-overlay emote-${preset}`} data-testid="emote-overlay" aria-hidden="true">

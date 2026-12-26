@@ -79,7 +79,7 @@ export const Stage2D: React.FC<Stage2DProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bgImgRef = useRef<HTMLImageElement | null>(null);
   const layersRef = useRef<LoadedLayer[]>([]);
-  const canvasDimRef = useRef({ width: 1024, height: 1024 });
+  const canvasDimRef = useRef({ width: 1024, height: 1792 });
   const physRef = useRef(createPhysicsState());
   const propsRef = useRef({ physicsBounce, background, camera });
   propsRef.current = { physicsBounce, background, camera };
@@ -260,8 +260,8 @@ export const Stage2D: React.FC<Stage2DProps> = ({
       const layers = layersRef.current;
       if (layers.length > 0) {
         const { width: srcW, height: srcH } = canvasDimRef.current;
-        // Full-body friendly default scale (fit entire 1024px height cleanly; zoom out to 35% or pan freely)
-        const scale = (ch * 0.96 * cam.zoom) / srcH;
+        // Full-body friendly fit: keeps entire 1024x1792 portrait (tiara to Mary Janes) sharp & unclipped
+        const scale = Math.min((cw * 0.94) / srcW, (ch * 0.96) / srcH) * cam.zoom;
         const centerX = cw * (0.5 + cam.panX);
         const centerY = ch * (0.5 + cam.panY);
 
@@ -397,15 +397,14 @@ export const Stage2D: React.FC<Stage2DProps> = ({
             drawPart(layer, headDx * 1.08, headDy + breathY * 0.8, headRot, 1, 1, rig.blush);
           } else if (id === '06_eye_white_L' || id === '07_eye_white_R') {
             const blink = id === '06_eye_white_L' ? blinkL : blinkR;
-            const eyeAlpha = blink >= 0.65 ? 0 : Math.max(0, 1 - blink / 0.65);
-            const openY = Math.max(0.02, 1 - blink * 1.15);
+            const eyeAlpha = blink >= 0.55 ? 0 : Math.max(0, 1 - blink / 0.55);
+            const openY = Math.max(0.04, 1 - blink * 1.15);
             drawPart(layer, headDx * 1.12, headDy + breathY * 0.8, headRot, 1, openY, eyeAlpha);
           } else if (id === '08_pupil_L' || id === '09_pupil_R') {
             const blink = id === '08_pupil_L' ? blinkL : blinkR;
-            const pupilAlpha = blink >= 0.65 ? 0 : Math.max(0, 1 - blink / 0.65);
-            const openY = Math.max(0.02, 1 - blink * 1.2);
+            const pupilAlpha = blink >= 0.55 ? 0 : Math.max(0, 1 - blink / 0.55);
+            const openY = Math.max(0.04, 1 - blink * 1.2);
             if (pupilAlpha > 0.005) {
-              // Clip pupil tightly inside the squashing eye aperture so it never peeks under the eyelid
               const clipCx = layer.pivotX + headDx * 1.12;
               const clipCy = layer.pivotY + headDy + breathY * 0.8;
               ctx.save();
@@ -430,58 +429,32 @@ export const Stage2D: React.FC<Stage2DProps> = ({
           } else if (id === '10_eyelid_L' || id === '11_eyelid_R') {
             const isLeft = id === '10_eyelid_L';
             const blink = isLeft ? blinkL : blinkR;
-            // Fade out the open-eye lash texture as the eye closes so no baked iris edge peeks through
-            const openLidAlpha = blink >= 0.65 ? 0 : Math.max(0, 1 - blink / 0.62);
+            const openLidAlpha = blink >= 0.55 ? 0 : Math.max(0, 1 - blink / 0.55);
             if (openLidAlpha > 0.005) {
               drawPart(
                 layer,
                 headDx * 1.14,
-                headDy + breathY * 0.8 + blink * 14,
+                headDy + breathY * 0.8 + blink * 10,
                 headRot + (isLeft ? 1 : -1) * rig.mouthSmile * 0.04 * blink,
                 1,
-                Math.max(0.4, 1 - blink * 0.45),
+                Math.max(0.45, 1 - blink * 0.4),
                 openLidAlpha
               );
             }
-            // Cross-fade in clean skin-tone eyelid cover + crisp anime curved closed eyelash line
-            if (blink > 0.25) {
-              const closedAlpha = Math.min(1, (blink - 0.25) / 0.35);
-              const eyeCx = layer.pivotX + headDx * 1.14;
-              const eyeCy = layer.pivotY + 14 + headDy + breathY * 0.8;
-              ctx.save();
-              ctx.globalAlpha = closedAlpha;
-              ctx.translate(eyeCx, eyeCy);
-              ctx.rotate(headRot + (isLeft ? -0.04 : 0.04));
-
-              // Soft skin-tone eyelid cover matching 04_neck_head_base cheek/eye socket tone
-              ctx.fillStyle = '#FFE9E0';
-              ctx.beginPath();
-              ctx.ellipse(0, 0, 32, 22, 0, 0, Math.PI * 2);
-              ctx.fill();
-
-              // Crisp anime closed eyelash arc (happy upward wink curve when smiling, gentle curve when neutral)
-              const smileCurve = rig.mouthSmile > 0.35 ? -11 : 6;
-              ctx.strokeStyle = '#3B2340';
-              ctx.lineWidth = 4.6;
-              ctx.lineCap = 'round';
-              ctx.beginPath();
-              ctx.moveTo(-24, smileCurve < 0 ? 4 : -2);
-              ctx.quadraticCurveTo(0, smileCurve, 24, smileCurve < 0 ? 4 : -2);
-              ctx.stroke();
-
-              // Subtle outer wing lash flick
-              ctx.lineWidth = 3.2;
-              ctx.beginPath();
-              if (isLeft) {
-                ctx.moveTo(20, smileCurve < 0 ? 3 : -2);
-                ctx.lineTo(28, smileCurve < 0 ? -2 : -6);
-              } else {
-                ctx.moveTo(-20, smileCurve < 0 ? 3 : -2);
-                ctx.lineTo(-28, smileCurve < 0 ? -2 : -6);
-              }
-              ctx.stroke();
-
-              ctx.restore();
+          } else if (id === '10b_closed_eye_L' || id === '11b_closed_eye_R') {
+            const isLeft = id === '10b_closed_eye_L';
+            const blink = isLeft ? blinkL : blinkR;
+            const closedAlpha = blink <= 0.35 ? 0 : Math.min(1, (blink - 0.35) / 0.22);
+            if (closedAlpha > 0.005) {
+              drawPart(
+                layer,
+                headDx * 1.14,
+                headDy + breathY * 0.8,
+                headRot + (isLeft ? -0.02 : 0.02) * rig.mouthSmile,
+                1,
+                1,
+                closedAlpha
+              );
             }
           } else if (id === '12_brow_L') {
             const browDy = -rig.surprised * 10 - rig.mouthSmile * 4 + blinkL * 3;
@@ -513,16 +486,16 @@ export const Stage2D: React.FC<Stage2DProps> = ({
           } else if (id === '21_ear_L') {
             drawPart(
               layer,
-              -headDx * 0.42,
-              headDy * 0.45 + breathY * 0.7,
-              hairBackAngle + headRot * 0.35 + earLAngle
+              headDx * 1.15,
+              headDy + breathY * 0.8,
+              headRot + earLAngle
             );
           } else if (id === '22_ear_R') {
             drawPart(
               layer,
-              -headDx * 0.42,
-              headDy * 0.45 + breathY * 0.7,
-              hairBackAngle + headRot * 0.35 + earRAngle
+              headDx * 1.15,
+              headDy + breathY * 0.8,
+              headRot + earRAngle
             );
           } else if (id === '23_tiara_crown') {
             const floatY = Math.sin(t * 2.5) * 8.5 * bounce;
@@ -534,8 +507,9 @@ export const Stage2D: React.FC<Stage2DProps> = ({
 
         // Subtle orbiting 4-point star sparkles around floating tiara
         const sparkleIntensity = 0.22 + rig.sparkle * 0.75;
-        const tiaraX = 512 + headDx * 1.28;
-        const tiaraY = 92 + headDy + Math.sin(t * 2.5) * 8.5 * bounce;
+        const tiaraLayer = layers.find((l) => l.id === '23_tiara_crown');
+        const tiaraX = (tiaraLayer ? tiaraLayer.pivotX : 505) + headDx * 1.28;
+        const tiaraY = (tiaraLayer ? tiaraLayer.pivotY : 62) + headDy + Math.sin(t * 2.5) * 8.5 * bounce;
         const stars = [
           { angle: t * 0.9, rx: 145, ry: 28, r: 10, color: '#FDE68A' },
           { angle: t * 0.9 + 2.1, rx: 170, ry: 36, r: 8, color: '#93C5FD' },
