@@ -11,17 +11,42 @@ interface Stage2DProps {
   interactive?: boolean;
 }
 
+interface RigBoneDef {
+  parent: string | null;
+  pivotX: number;
+  pivotY: number;
+}
+
+interface LayerBounds {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 interface LayerSpec {
   id: string;
   file: string;
+  bone?: string;
+  parent?: string;
   pivotX: number;
   pivotY: number;
   zIndex: number;
   defaultVisible?: boolean;
+  clipTo?: string;
+  physicsGroup?: string;
+  meshHint?: {
+    cols: number;
+    rows: number;
+    deform: string;
+  };
+  bounds?: LayerBounds;
 }
 
 interface LayersManifest {
+  schemaVersion?: number;
   canvas: { width: number; height: number };
+  rigBones?: Record<string, RigBoneDef>;
   layers: LayerSpec[];
 }
 
@@ -32,6 +57,14 @@ interface LoadedLayer extends LayerSpec {
 interface Spring1D {
   val: number;
   vel: number;
+}
+
+interface LocalBoneTransform {
+  tx: number;
+  ty: number;
+  rot: number;
+  sx: number;
+  sy: number;
 }
 
 function stepSpring(s: Spring1D, target: number, stiffness: number, damping: number, dt: number): number {
@@ -68,6 +101,55 @@ function drawFourPointStar(
   ctx.restore();
 }
 
+/**
+ * Draw a vertical pendulum strip deformation (root at top of bounds stays pinned,
+ * lower strips sway smoothly with quadratic weight + subtle wave).
+ */
+function drawPendulumStrips(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  bounds: LayerBounds,
+  swayPx: number,
+  waveAmpPx: number,
+  phase: number,
+  slices = 12
+) {
+  const sliceH = bounds.h / slices;
+  for (let i = 0; i < slices; i++) {
+    const u = (i + 0.5) / slices;
+    const weight = u * u;
+    const dx = swayPx * weight + Math.sin(phase - u * 2.8) * waveAmpPx * weight;
+    const sy = bounds.y + i * sliceH;
+    // Slight 1.2px vertical overlap eliminates subpixel hairline seams between strips
+    const sh = i === slices - 1 ? bounds.y + bounds.h - sy : sliceH + 1.2;
+    ctx.drawImage(img, bounds.x, sy, bounds.w, sh, bounds.x + dx, sy, bounds.w, sh);
+  }
+}
+
+/**
+ * Draw a horizontal chain strip deformation for the cat tail (root at left stays pinned,
+ * tail tip on the right waves organically).
+ */
+function drawTailChainStrips(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  bounds: LayerBounds,
+  swayY: number,
+  waveAmpY: number,
+  phase: number,
+  slices = 12
+) {
+  const sliceW = bounds.w / slices;
+  for (let i = 0; i < slices; i++) {
+    const u = (i + 0.5) / slices;
+    const weight = Math.pow(u, 1.55);
+    const dy = swayY * weight + Math.sin(phase - u * 3.1) * waveAmpY * weight;
+    const sx = bounds.x + i * sliceW;
+    const sw = i === slices - 1 ? bounds.x + bounds.w - sx : sliceW + 1.2;
+    ctx.drawImage(img, sx, bounds.y, sw, bounds.h, sx, bounds.y + dy, sw, bounds.h);
+  }
+}
+
 export const Stage2D: React.FC<Stage2DProps> = ({
   rigRef,
   physicsBounce,
@@ -79,12 +161,14 @@ export const Stage2D: React.FC<Stage2DProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bgImgRef = useRef<HTMLImageElement | null>(null);
   const layersRef = useRef<LoadedLayer[]>([]);
+  const layerMapRef = useRef<Map<string, LoadedLayer>>(new Map());
+  const rigBonesRef = useRef<Record<string, RigBoneDef>>({});
   const canvasDimRef = useRef({ width: 1024, height: 1792 });
   const physRef = useRef(createPhysicsState());
   const propsRef = useRef({ physicsBounce, background, camera });
   propsRef.current = { physicsBounce, background, camera };
 
-  // Load 23-layer Live2D RGBA manifest & PNGs
+  // Load 31-layer Live2D v2 RGBA manifest & PNGs
   useEffect(() => {
     let cancelled = false;
     const baseDir = './assets/live2d/gemini';
@@ -96,6 +180,7 @@ export const Stage2D: React.FC<Stage2DProps> = ({
         if (manifest.canvas) {
           canvasDimRef.current = manifest.canvas;
         }
+        rigBonesRef.current = manifest.rigBones || {};
         const sorted = [...manifest.layers].sort((a, b) => a.zIndex - b.zIndex);
         return Promise.all(
           sorted.map(
@@ -111,7 +196,11 @@ export const Stage2D: React.FC<Stage2DProps> = ({
       })
       .then((loaded) => {
         if (cancelled || !loaded) return;
-        layersRef.current = loaded.filter((l): l is LoadedLayer => l !== null);
+        const valid = loaded.filter((l): l is LoadedLayer => l !== null);
+        layersRef.current = valid;
+        const map = new Map<string, LoadedLayer>();
+        valid.forEach((l) => map.set(l.id, l));
+        layerMapRef.current = map;
       })
       .catch(() => {
         // Handled silently if cancelled
@@ -198,19 +287,26 @@ export const Stage2D: React.FC<Stage2DProps> = ({
     };
   }, [interactive, onCameraChange]);
 
-  // Main 23-Layer Live2D Cubism-style render loop
+  // Main 31-Layer Live2D v2 Hierarchical Bone + FFD Strip + Sclera-Clipped render loop
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    // Small reusable offscreen buffer for pixel-accurate sclera-clipped pupils
+    const eyeBuf = document.createElement('canvas');
+    eyeBuf.width = 160;
+    eyeBuf.height = 120;
+    const eyeCtx = eyeBuf.getContext('2d');
+
     let rafId = 0;
     let lastTime = performance.now();
 
-    // Independent 2nd-order damped springs per part
+    // Independent 2nd-order damped springs per dynamic group
     const springs = {
       tail: { val: 0, vel: 0 },
+      skirt: { val: 0, vel: 0 },
       hairBack: { val: 0, vel: 0 },
       hairFrontL: { val: 0, vel: 0 },
       hairFrontR: { val: 0, vel: 0 },
@@ -260,62 +356,68 @@ export const Stage2D: React.FC<Stage2DProps> = ({
       const layers = layersRef.current;
       if (layers.length > 0) {
         const { width: srcW, height: srcH } = canvasDimRef.current;
-        // Full-body friendly fit: keeps entire 1024x1792 portrait (tiara to Mary Janes) sharp & unclipped
         const scale = Math.min((cw * 0.94) / srcW, (ch * 0.96) / srcH) * cam.zoom;
         const centerX = cw * (0.5 + cam.panX);
         const centerY = ch * (0.5 + cam.panY);
 
-        // Step per-part spring physics
         const yaw = phys.smoothedYaw;
         const pitch = phys.smoothedPitch;
         const roll = phys.smoothedRoll;
         const t = phys.time;
 
-        const tailAngle = stepSpring(
+        // Step 2nd-order spring physics
+        const tailVal = stepSpring(
           springs.tail,
           Math.sin(t * 2.15) * 0.14 * bounce - yaw * 0.18 * bounce,
           36,
           4.8,
           dt
         );
-        const hairBackAngle = stepSpring(
+        const skirtVal = stepSpring(
+          springs.skirt,
+          -yaw * 0.11 * bounce - roll * 0.06 * bounce + Math.sin(t * 1.55) * 0.025 * bounce,
+          32,
+          4.6,
+          dt
+        );
+        const hairBackVal = stepSpring(
           springs.hairBack,
-          -yaw * 0.08 * bounce + Math.sin(t * 1.45) * 0.022 * bounce,
+          -yaw * 0.095 * bounce + Math.sin(t * 1.45) * 0.025 * bounce,
           28,
           4.2,
           dt
         );
-        const hairFrontLAngle = stepSpring(
+        const hairFrontLVal = stepSpring(
           springs.hairFrontL,
-          -roll * 0.12 - yaw * 0.06 + Math.sin(t * 2.3 + 0.5) * 0.02 * bounce,
+          -roll * 0.12 - yaw * 0.06 + Math.sin(t * 2.3 + 0.5) * 0.022 * bounce,
           55,
           5.6,
           dt
         );
-        const hairFrontRAngle = stepSpring(
+        const hairFrontRVal = stepSpring(
           springs.hairFrontR,
-          -roll * 0.12 - yaw * 0.06 + Math.sin(t * 2.3 + 1.4) * 0.02 * bounce,
+          -roll * 0.12 - yaw * 0.06 + Math.sin(t * 2.3 + 1.4) * 0.022 * bounce,
           55,
           5.6,
           dt
         );
-        const bangsAngle = stepSpring(
+        const bangsVal = stepSpring(
           springs.bangs,
-          -roll * 0.09 - yaw * 0.04 + Math.sin(t * 2.6) * 0.015 * bounce,
+          -roll * 0.09 - yaw * 0.045 + Math.sin(t * 2.6) * 0.018 * bounce,
           68,
           6.8,
           dt
         );
         const earLAngle = stepSpring(
           springs.earL,
-          phys.earTwitch * 0.18 * bounce + rig.surprised * 0.08 + Math.sin(t * 1.9) * 0.018 * bounce,
+          phys.earTwitch * 0.19 * bounce + rig.surprised * 0.08 + Math.sin(t * 1.9) * 0.02 * bounce,
           80,
           6.2,
           dt
         );
         const earRAngle = stepSpring(
           springs.earR,
-          -phys.earTwitch * 0.16 * bounce - rig.surprised * 0.08 - Math.sin(t * 1.9 + 0.7) * 0.018 * bounce,
+          -phys.earTwitch * 0.17 * bounce - rig.surprised * 0.08 - Math.sin(t * 1.9 + 0.7) * 0.02 * bounce,
           80,
           6.2,
           dt
@@ -334,27 +436,142 @@ export const Stage2D: React.FC<Stage2DProps> = ({
         const blinkR = Math.min(1, Math.max(rig.eyeBlinkRight, phys.autoBlink));
         const mouthOpen = Math.min(1, Math.max(rig.mouthOpen, rig.surprised * 0.72));
 
-        // Choose active mouth layer cleanly
-        let activeMouthId = '14_mouth_closed';
+        // Active mouth ID (v2 IDs: 22..25)
+        let activeMouthId = '22_mouth_closed';
         if (mouthOpen > 0.52) {
-          activeMouthId = '16_mouth_open_wide';
+          activeMouthId = '24_mouth_open_wide';
         } else if (mouthOpen > 0.14) {
-          activeMouthId = '15_mouth_open_small';
+          activeMouthId = '23_mouth_open_small';
         } else if (rig.mouthSmile > 0.48) {
-          activeMouthId = '17_mouth_smile';
+          activeMouthId = '25_mouth_smile';
         }
 
-        const breathY = phys.breath * 5.5 * bounce;
-        const bodyRot = roll * 0.04 + yaw * 0.018;
-        const headRot = roll * 0.13 + yaw * 0.025;
-        const headDx = yaw * 18;
-        const headDy = -pitch * 14 + phys.hairBounceY * 9;
+        const breathY = phys.breath * 5.2 * bounce;
+        const idleSway = Math.sin(t * 1.15) * 0.012 * bounce;
 
-        // Draw helper in 1024x1024 character space around (pivotX, pivotY)
-        const drawPart = (
+        // 2. Build Hierarchical Parent-Child Bone World Matrices (root -> hip -> spine -> chest -> neck -> head)
+        const rigBones = rigBonesRef.current;
+        const localBones: Record<string, LocalBoneTransform> = {
+          root: { tx: 0, ty: 0, rot: idleSway * 0.35, sx: 1, sy: 1 },
+          hip: {
+            tx: yaw * 4.5,
+            ty: breathY * 0.28,
+            rot: roll * 0.02 + yaw * 0.012,
+            sx: 1,
+            sy: 1,
+          },
+          // Legs anchored independently to hip with subtle weight shift -> ZERO skirt ghosting!
+          leg_R: { tx: 0, ty: 0, rot: -idleSway * 0.65 - yaw * 0.01, sx: 1, sy: 1 },
+          leg_L: { tx: 0, ty: 0, rot: idleSway * 0.65 - yaw * 0.01, sx: 1, sy: 1 },
+          // Skirt sways independently from hip (separate from legs!)
+          skirt: {
+            tx: -yaw * 2.5,
+            ty: breathY * 0.25,
+            rot: skirtVal * 0.35,
+            sx: 1 + phys.breath * 0.005 * bounce,
+            sy: 1,
+          },
+          tail_root: {
+            tx: -yaw * 3,
+            ty: breathY * 0.2,
+            rot: tailVal * 0.55,
+            sx: 1,
+            sy: 1,
+          },
+          spine: {
+            tx: yaw * 4.2,
+            ty: breathY * 0.45,
+            rot: roll * 0.03 + yaw * 0.014,
+            sx: 1,
+            sy: 1,
+          },
+          chest: {
+            tx: yaw * 3.5,
+            ty: breathY * 0.45,
+            rot: roll * 0.025 + yaw * 0.01,
+            sx: 1 - phys.breath * 0.004 * bounce,
+            sy: 1 + phys.breath * 0.009 * bounce,
+          },
+          torso: { tx: 0, ty: 0, rot: 0, sx: 1, sy: 1 },
+          arm_R: {
+            tx: 0,
+            ty: breathY * 0.2,
+            rot: 0.018 * Math.sin(t * 1.45) * bounce + roll * 0.05 - yaw * 0.02,
+            sx: 1,
+            sy: 1,
+          },
+          arm_L: {
+            tx: 0,
+            ty: breathY * 0.2,
+            rot: -0.018 * Math.sin(t * 1.45) * bounce + roll * 0.05 - yaw * 0.02,
+            sx: 1,
+            sy: 1,
+          },
+          hair_back: {
+            tx: -yaw * 6,
+            ty: -pitch * 5 + phys.hairBounceY * 5,
+            rot: hairBackVal * 0.5 + roll * 0.04,
+            sx: 1,
+            sy: 1,
+          },
+          neck: {
+            tx: yaw * 2.5,
+            ty: -pitch * 2.5,
+            rot: roll * 0.035,
+            sx: 1,
+            sy: 1,
+          },
+          head: {
+            tx: yaw * 9.5,
+            ty: -pitch * 10.5 + phys.hairBounceY * 6.5,
+            rot: roll * 0.095 + yaw * 0.015,
+            sx: 1 - Math.abs(yaw) * 0.026,
+            sy: 1,
+          },
+          ear_R: { tx: 0, ty: 0, rot: earRAngle, sx: 1, sy: 1 },
+          ear_L: { tx: 0, ty: 0, rot: earLAngle, sx: 1, sy: 1 },
+          hair_front_R: { tx: yaw * 2.5, ty: phys.hairBounceY * 2.5, rot: hairFrontRVal * 0.55, sx: 1, sy: 1 },
+          hair_front_L: { tx: yaw * 2.5, ty: phys.hairBounceY * 2.5, rot: hairFrontLVal * 0.55, sx: 1, sy: 1 },
+          bangs_center: { tx: yaw * 3.0, ty: phys.hairBounceY * 2.5, rot: bangsVal * 0.5, sx: 1, sy: 1 },
+          tiara_crown: {
+            tx: yaw * 4.5,
+            ty: Math.sin(t * 2.5) * 8.5 * bounce,
+            rot: tiaraSway - roll * 0.03,
+            sx: 1,
+            sy: 1,
+          },
+        };
+
+        const worldMatrixCache = new Map<string, DOMMatrix>();
+        const getBoneWorldMatrix = (boneName?: string): DOMMatrix => {
+          if (!boneName || !rigBones[boneName]) return new DOMMatrix();
+          const cached = worldMatrixCache.get(boneName);
+          if (cached) return cached;
+
+          const def = rigBones[boneName];
+          const parentMat = def.parent ? getBoneWorldMatrix(def.parent) : new DOMMatrix();
+          const loc = localBones[boneName] || { tx: 0, ty: 0, rot: 0, sx: 1, sy: 1 };
+
+          const localMat = new DOMMatrix()
+            .translate(def.pivotX + loc.tx, def.pivotY + loc.ty)
+            .rotate((loc.rot * 180) / Math.PI)
+            .scale(loc.sx, loc.sy)
+            .translate(-def.pivotX, -def.pivotY);
+
+          const world = parentMat.multiply(localMat);
+          worldMatrixCache.set(boneName, world);
+          return world;
+        };
+
+        const applyBoneTransform = (boneName?: string) => {
+          const m = getBoneWorldMatrix(boneName);
+          ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
+        };
+
+        const drawInBone = (
           layer: LoadedLayer,
-          tx: number,
-          ty: number,
+          tx = 0,
+          ty = 0,
           rot = 0,
           sx = 1,
           sy = 1,
@@ -363,10 +580,15 @@ export const Stage2D: React.FC<Stage2DProps> = ({
           if (alpha <= 0.005) return;
           ctx.save();
           ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-          ctx.translate(layer.pivotX + tx, layer.pivotY + ty);
-          if (rot !== 0) ctx.rotate(rot);
-          if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
-          ctx.drawImage(layer.img, -layer.pivotX, -layer.pivotY, srcW, srcH);
+          applyBoneTransform(layer.bone || layer.parent);
+          if (tx !== 0 || ty !== 0 || rot !== 0 || sx !== 1 || sy !== 1) {
+            ctx.translate(layer.pivotX + tx, layer.pivotY + ty);
+            if (rot !== 0) ctx.rotate(rot);
+            if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
+            ctx.drawImage(layer.img, -layer.pivotX, -layer.pivotY, srcW, srcH);
+          } else {
+            ctx.drawImage(layer.img, 0, 0, srcW, srcH);
+          }
           ctx.restore();
         };
 
@@ -375,151 +597,209 @@ export const Stage2D: React.FC<Stage2DProps> = ({
         ctx.scale(scale, scale);
         ctx.translate(-srcW / 2, -srcH / 2);
 
+        const layerMap = layerMapRef.current;
+
         for (const layer of layers) {
           const id = layer.id;
 
-          if (id === '01_tail') {
-            drawPart(layer, -yaw * 8, breathY * 0.6, tailAngle);
-          } else if (id === '02_hair_back') {
-            drawPart(layer, -headDx * 0.42, headDy * 0.45 + breathY * 0.7, hairBackAngle + headRot * 0.35);
-          } else if (id === '03_body') {
-            drawPart(
-              layer,
-              headDx * 0.22,
-              breathY,
-              bodyRot,
-              1 - phys.breath * 0.004 * bounce,
-              1 + phys.breath * 0.009 * bounce
+          if (id === '01_tail' && layer.bounds) {
+            ctx.save();
+            applyBoneTransform(layer.bone);
+            drawTailChainStrips(
+              ctx,
+              layer.img,
+              layer.bounds,
+              tailVal * 115,
+              14 * bounce,
+              t * 2.5
             );
-          } else if (id === '04_neck_head_base') {
-            drawPart(layer, headDx, headDy + breathY * 0.8, headRot, 1 - Math.abs(yaw) * 0.028, 1);
-          } else if (id === '05_blush') {
-            drawPart(layer, headDx * 1.08, headDy + breathY * 0.8, headRot, 1, 1, rig.blush);
-          } else if (id === '06_eye_white_L' || id === '07_eye_white_R') {
-            const blink = id === '06_eye_white_L' ? blinkL : blinkR;
+            ctx.restore();
+          } else if (id === '02_hair_back' && layer.bounds) {
+            ctx.save();
+            applyBoneTransform(layer.bone);
+            drawPendulumStrips(
+              ctx,
+              layer.img,
+              layer.bounds,
+              hairBackVal * 185,
+              7.5 * bounce,
+              t * 1.9
+            );
+            ctx.restore();
+          } else if (id === '05_skirt' && layer.bounds) {
+            ctx.save();
+            applyBoneTransform(layer.bone);
+            drawPendulumStrips(
+              ctx,
+              layer.img,
+              layer.bounds,
+              skirtVal * 135,
+              5.5 * bounce,
+              t * 1.75
+            );
+            ctx.restore();
+          } else if (id === '28_hair_front_R' && layer.bounds) {
+            ctx.save();
+            applyBoneTransform(layer.bone);
+            drawPendulumStrips(
+              ctx,
+              layer.img,
+              layer.bounds,
+              hairFrontRVal * 95,
+              4.2 * bounce,
+              t * 2.3 + 1.2
+            );
+            ctx.restore();
+          } else if (id === '29_hair_front_L' && layer.bounds) {
+            ctx.save();
+            applyBoneTransform(layer.bone);
+            drawPendulumStrips(
+              ctx,
+              layer.img,
+              layer.bounds,
+              hairFrontLVal * 95,
+              4.2 * bounce,
+              t * 2.3 + 0.4
+            );
+            ctx.restore();
+          } else if (id === '30_bangs_center' && layer.bounds) {
+            ctx.save();
+            applyBoneTransform(layer.bone);
+            drawPendulumStrips(
+              ctx,
+              layer.img,
+              layer.bounds,
+              bangsVal * 65,
+              3.2 * bounce,
+              t * 2.6
+            );
+            ctx.restore();
+          } else if (id === '11_blush') {
+            drawInBone(layer, 0, 0, 0, 1, 1, rig.blush);
+          } else if (id === '12_eye_white_L' || id === '13_eye_white_R') {
+            const blink = id === '12_eye_white_L' ? blinkL : blinkR;
             const eyeAlpha = blink >= 0.55 ? 0 : Math.max(0, 1 - blink / 0.55);
             const openY = Math.max(0.04, 1 - blink * 1.15);
-            drawPart(layer, headDx * 1.12, headDy + breathY * 0.8, headRot, 1, openY, eyeAlpha);
-          } else if (id === '08_pupil_L' || id === '09_pupil_R') {
-            const blink = id === '08_pupil_L' ? blinkL : blinkR;
+            drawInBone(layer, yaw * 2.4, 0, 0, 1, openY, eyeAlpha);
+          } else if (id === '14_pupil_L' || id === '15_pupil_R') {
+            const blink = id === '14_pupil_L' ? blinkL : blinkR;
             const pupilAlpha = blink >= 0.55 ? 0 : Math.max(0, 1 - blink / 0.55);
-            const openY = Math.max(0.04, 1 - blink * 1.2);
-            if (pupilAlpha > 0.005) {
-              const clipCx = layer.pivotX + headDx * 1.12;
-              const clipCy = layer.pivotY + headDy + breathY * 0.8;
-              ctx.save();
-              ctx.translate(clipCx, clipCy);
-              ctx.rotate(headRot);
-              ctx.beginPath();
-              ctx.ellipse(0, 0, 34, Math.max(1.5, 24 * openY), 0, 0, Math.PI * 2);
-              ctx.clip();
-              ctx.rotate(-headRot);
-              ctx.translate(-clipCx, -clipCy);
-              drawPart(
-                layer,
-                headDx * 1.16 + gazeX * 8.5,
-                headDy + breathY * 0.8 - gazeY * 6.5,
-                headRot,
-                1,
-                openY,
-                pupilAlpha
+            const openY = Math.max(0.04, 1 - blink * 1.15);
+            const sclera = layer.clipTo ? layerMap.get(layer.clipTo) : undefined;
+
+            if (pupilAlpha > 0.005 && eyeCtx && sclera) {
+              // Pixel-accurate sclera clipping in local offscreen buffer: pupil NEVER escapes sclera!
+              const halfW = eyeBuf.width / 2;
+              const halfH = eyeBuf.height / 2;
+              const cx = sclera.pivotX;
+              const cy = sclera.pivotY;
+
+              eyeCtx.clearRect(0, 0, eyeBuf.width, eyeBuf.height);
+              eyeCtx.save();
+              eyeCtx.globalCompositeOperation = 'source-over';
+              eyeCtx.translate(halfW, halfH);
+              eyeCtx.scale(1, openY);
+              eyeCtx.drawImage(sclera.img, -cx, -cy, srcW, srcH);
+
+              eyeCtx.globalCompositeOperation = 'source-in';
+              eyeCtx.drawImage(
+                layer.img,
+                -cx + gazeX * 7.8,
+                -cy - gazeY * 5.6,
+                srcW,
+                srcH
               );
+              eyeCtx.restore();
+
+              ctx.save();
+              ctx.globalAlpha = pupilAlpha;
+              applyBoneTransform(layer.bone || 'head');
+              ctx.drawImage(eyeBuf, cx - halfW + yaw * 2.4, cy - halfH);
               ctx.restore();
+            } else if (pupilAlpha > 0.005) {
+              drawInBone(layer, yaw * 2.4 + gazeX * 7.5, -gazeY * 5.5, 0, 1, openY, pupilAlpha);
             }
-          } else if (id === '10_eyelid_L' || id === '11_eyelid_R') {
-            const isLeft = id === '10_eyelid_L';
+          } else if (id === '16_eyelid_L' || id === '17_eyelid_R') {
+            const isLeft = id === '16_eyelid_L';
             const blink = isLeft ? blinkL : blinkR;
             const openLidAlpha = blink >= 0.55 ? 0 : Math.max(0, 1 - blink / 0.55);
             if (openLidAlpha > 0.005) {
-              drawPart(
+              drawInBone(
                 layer,
-                headDx * 1.14,
-                headDy + breathY * 0.8 + blink * 10,
-                headRot + (isLeft ? 1 : -1) * rig.mouthSmile * 0.04 * blink,
+                yaw * 2.6,
+                blink * 9,
+                (isLeft ? 1 : -1) * rig.mouthSmile * 0.04 * blink,
                 1,
                 Math.max(0.45, 1 - blink * 0.4),
                 openLidAlpha
               );
             }
-          } else if (id === '10b_closed_eye_L' || id === '11b_closed_eye_R') {
-            const isLeft = id === '10b_closed_eye_L';
+          } else if (id === '18_closed_eye_L' || id === '19_closed_eye_R') {
+            const isLeft = id === '18_closed_eye_L';
             const blink = isLeft ? blinkL : blinkR;
             const closedAlpha = blink <= 0.35 ? 0 : Math.min(1, (blink - 0.35) / 0.22);
             if (closedAlpha > 0.005) {
-              drawPart(
+              drawInBone(
                 layer,
-                headDx * 1.14,
-                headDy + breathY * 0.8,
-                headRot + (isLeft ? -0.02 : 0.02) * rig.mouthSmile,
+                yaw * 2.6,
+                0,
+                (isLeft ? -0.025 : 0.025) * rig.mouthSmile,
                 1,
                 1,
                 closedAlpha
               );
             }
-          } else if (id === '12_brow_L') {
-            const browDy = -rig.surprised * 10 - rig.mouthSmile * 4 + blinkL * 3;
-            drawPart(layer, headDx * 1.15, headDy + breathY * 0.8 + browDy, headRot - rig.surprised * 0.06);
-          } else if (id === '13_brow_R') {
-            const browDy = -rig.surprised * 10 - rig.mouthSmile * 4 + blinkR * 3;
-            drawPart(layer, headDx * 1.15, headDy + breathY * 0.8 + browDy, headRot + rig.surprised * 0.06);
+          } else if (id === '20_brow_L') {
+            const browDy = -rig.surprised * 9 - rig.mouthSmile * 3.5 + blinkL * 2.5;
+            drawInBone(layer, yaw * 2.8, browDy, -rig.surprised * 0.06);
+          } else if (id === '21_brow_R') {
+            const browDy = -rig.surprised * 9 - rig.mouthSmile * 3.5 + blinkR * 2.5;
+            drawInBone(layer, yaw * 2.8, browDy, rig.surprised * 0.06);
           } else if (
-            id === '14_mouth_closed' ||
-            id === '15_mouth_open_small' ||
-            id === '16_mouth_open_wide' ||
-            id === '17_mouth_smile'
+            id === '22_mouth_closed' ||
+            id === '23_mouth_open_small' ||
+            id === '24_mouth_open_wide' ||
+            id === '25_mouth_smile'
           ) {
             if (id === activeMouthId) {
               const mScaleY =
-                id === '16_mouth_open_wide'
+                id === '24_mouth_open_wide'
                   ? 0.88 + mouthOpen * 0.26
-                  : id === '15_mouth_open_small'
+                  : id === '23_mouth_open_small'
                     ? 0.85 + mouthOpen * 0.35
                     : 1;
-              drawPart(layer, headDx * 1.15, headDy + breathY * 0.8, headRot, 1, mScaleY);
+              drawInBone(layer, yaw * 2.6, 0, 0, 1, mScaleY);
             }
-          } else if (id === '18_hair_front_L') {
-            drawPart(layer, headDx * 1.2, headDy + breathY * 0.85, headRot + hairFrontLAngle);
-          } else if (id === '19_hair_front_R') {
-            drawPart(layer, headDx * 1.2, headDy + breathY * 0.85, headRot + hairFrontRAngle);
-          } else if (id === '20_bangs_center') {
-            drawPart(layer, headDx * 1.24, headDy + breathY * 0.85, headRot + bangsAngle);
-          } else if (id === '21_ear_L') {
-            drawPart(
-              layer,
-              headDx * 1.15,
-              headDy + breathY * 0.8,
-              headRot + earLAngle
-            );
-          } else if (id === '22_ear_R') {
-            drawPart(
-              layer,
-              headDx * 1.15,
-              headDy + breathY * 0.8,
-              headRot + earRAngle
-            );
-          } else if (id === '23_tiara_crown') {
-            const floatY = Math.sin(t * 2.5) * 8.5 * bounce;
-            drawPart(layer, headDx * 1.28, headDy + breathY * 0.75 + floatY, headRot * 0.7 + tiaraSway);
           } else {
-            drawPart(layer, headDx, headDy + breathY * 0.8, headRot);
+            drawInBone(layer);
           }
         }
 
-        // Subtle orbiting 4-point star sparkles around floating tiara
-        const sparkleIntensity = 0.22 + rig.sparkle * 0.75;
-        const tiaraLayer = layers.find((l) => l.id === '23_tiara_crown');
-        const tiaraX = (tiaraLayer ? tiaraLayer.pivotX : 505) + headDx * 1.28;
-        const tiaraY = (tiaraLayer ? tiaraLayer.pivotY : 62) + headDy + Math.sin(t * 2.5) * 8.5 * bounce;
+        // Orbiting 4-point star sparkles around floating tiara (anchored to tiara_crown bone)
+        const sparkleIntensity = 0.28 + rig.sparkle * 0.72;
+        const tiaraMat = getBoneWorldMatrix('tiara_crown');
+        const tiaraLayer = layerMap.get('31_tiara_crown');
+        const tiaraPt = tiaraMat.transformPoint(
+          new DOMPoint(tiaraLayer ? tiaraLayer.pivotX : 512, tiaraLayer ? tiaraLayer.pivotY : 56)
+        );
         const stars = [
           { angle: t * 0.9, rx: 145, ry: 28, r: 10, color: '#FDE68A' },
           { angle: t * 0.9 + 2.1, rx: 170, ry: 36, r: 8, color: '#93C5FD' },
           { angle: t * 0.9 + 4.2, rx: 135, ry: 30, r: 9, color: '#F9A8D4' },
         ];
         for (const s of stars) {
-          const sx = tiaraX + Math.cos(s.angle) * s.rx;
-          const sy = tiaraY + Math.sin(s.angle) * s.ry;
+          const sx = tiaraPt.x + Math.cos(s.angle) * s.rx;
+          const sy = tiaraPt.y + Math.sin(s.angle) * s.ry;
           const pulse = 0.55 + 0.45 * Math.sin(t * 3.4 + s.angle);
-          drawFourPointStar(ctx, sx, sy, s.r * (0.8 + rig.sparkle * 0.45), s.r * 0.28, s.color, pulse * sparkleIntensity);
+          drawFourPointStar(
+            ctx,
+            sx,
+            sy,
+            s.r * (0.8 + rig.sparkle * 0.45),
+            s.r * 0.28,
+            s.color,
+            pulse * sparkleIntensity
+          );
         }
 
         ctx.restore();

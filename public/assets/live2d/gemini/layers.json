@@ -1,259 +1,883 @@
 {
+  "schemaVersion": 2,
   "character": "gemini",
-  "displayName": "Gemini-chan (哈基米) — Full-Body Clean Live2D",
+  "displayName": "Gemini-chan (哈基米) — Independent Clean Live2D v2",
   "canvas": {
     "width": 1024,
     "height": 1792
   },
+  "rigBones": {
+    "root": {
+      "parent": null,
+      "pivotX": 512,
+      "pivotY": 1720
+    },
+    "hip": {
+      "parent": "root",
+      "pivotX": 512,
+      "pivotY": 920
+    },
+    "tail_root": {
+      "parent": "hip",
+      "pivotX": 588,
+      "pivotY": 1020
+    },
+    "leg_R": {
+      "parent": "hip",
+      "pivotX": 446,
+      "pivotY": 955
+    },
+    "leg_L": {
+      "parent": "hip",
+      "pivotX": 578,
+      "pivotY": 955
+    },
+    "skirt": {
+      "parent": "hip",
+      "pivotX": 512,
+      "pivotY": 725
+    },
+    "spine": {
+      "parent": "hip",
+      "pivotX": 512,
+      "pivotY": 725
+    },
+    "chest": {
+      "parent": "spine",
+      "pivotX": 512,
+      "pivotY": 575
+    },
+    "hair_back": {
+      "parent": "chest",
+      "pivotX": 512,
+      "pivotY": 310
+    },
+    "arm_R": {
+      "parent": "chest",
+      "pivotX": 418,
+      "pivotY": 530
+    },
+    "arm_L": {
+      "parent": "chest",
+      "pivotX": 606,
+      "pivotY": 530
+    },
+    "torso": {
+      "parent": "chest",
+      "pivotX": 512,
+      "pivotY": 610
+    },
+    "neck": {
+      "parent": "chest",
+      "pivotX": 512,
+      "pivotY": 464
+    },
+    "head": {
+      "parent": "neck",
+      "pivotX": 512,
+      "pivotY": 412
+    },
+    "ear_R": {
+      "parent": "head",
+      "pivotX": 412,
+      "pivotY": 206
+    },
+    "ear_L": {
+      "parent": "head",
+      "pivotX": 612,
+      "pivotY": 206
+    },
+    "hair_front_R": {
+      "parent": "head",
+      "pivotX": 408,
+      "pivotY": 245
+    },
+    "hair_front_L": {
+      "parent": "head",
+      "pivotX": 616,
+      "pivotY": 245
+    },
+    "bangs_center": {
+      "parent": "head",
+      "pivotX": 512,
+      "pivotY": 200
+    },
+    "tiara_crown": {
+      "parent": "head",
+      "pivotX": 512,
+      "pivotY": 56
+    }
+  },
   "eyes": {
     "viewerLeft_charRight": {
       "color": "#FB7299",
-      "sclera": "07_eye_white_R",
-      "pupil": "09_pupil_R",
-      "eyelid": "11_eyelid_R",
-      "closedOverlay": "11b_closed_eye_R",
-      "brow": "13_brow_R"
+      "sclera": "13_eye_white_R",
+      "pupil": "15_pupil_R",
+      "eyelid": "17_eyelid_R",
+      "closedOverlay": "19_closed_eye_R",
+      "brow": "21_brow_R"
     },
     "viewerRight_charLeft": {
       "color": "#FBBF24",
-      "sclera": "06_eye_white_L",
-      "pupil": "08_pupil_L",
-      "eyelid": "10_eyelid_L",
-      "closedOverlay": "10b_closed_eye_L",
-      "brow": "12_brow_L"
+      "sclera": "12_eye_white_L",
+      "pupil": "14_pupil_L",
+      "eyelid": "16_eyelid_L",
+      "closedOverlay": "18_closed_eye_L",
+      "brow": "20_brow_L"
     }
   },
   "mouths": [
-    "14_mouth_closed",
-    "15_mouth_open_small",
-    "16_mouth_open_wide",
-    "17_mouth_smile"
+    "22_mouth_closed",
+    "23_mouth_open_small",
+    "24_mouth_open_wide",
+    "25_mouth_smile"
   ],
   "layers": [
     {
       "file": "01_tail.png",
       "id": "01_tail",
-      "pivotX": 635,
-      "pivotY": 1095,
+      "bone": "tail_root",
+      "parent": "hip",
+      "pivotX": 588,
+      "pivotY": 1020,
       "zIndex": 10,
       "defaultVisible": true,
-      "description": "Isolated fluffy cat tail (viewer-right)"
+      "jointCapRadius": 32,
+      "meshHint": {
+        "cols": 8,
+        "rows": 4,
+        "deform": "ffd_chain"
+      },
+      "physicsGroup": "tail",
+      "bounds": {
+        "x": 542,
+        "y": 1016,
+        "w": 381,
+        "h": 157
+      },
+      "description": "Independent fluffy blue-lavender-pink cat tail with rounded root cap"
     },
     {
       "file": "02_hair_back.png",
       "id": "02_hair_back",
+      "bone": "hair_back",
+      "parent": "chest",
       "pivotX": 512,
-      "pivotY": 320,
+      "pivotY": 310,
       "zIndex": 20,
       "defaultVisible": true,
-      "description": "Full backing long wavy hair & ribbons"
+      "jointCapRadius": 0,
+      "meshHint": {
+        "cols": 6,
+        "rows": 10,
+        "deform": "ffd_pendulum"
+      },
+      "physicsGroup": "hairBack",
+      "bounds": {
+        "x": 151,
+        "y": 169,
+        "w": 722,
+        "h": 826
+      },
+      "description": "Continuous long wavy blue-lavender-pink back hair (ZERO body/legs baked in!)"
     },
     {
-      "file": "03_body.png",
-      "id": "03_body",
-      "pivotX": 512,
-      "pivotY": 850,
+      "file": "03_leg_R.png",
+      "id": "03_leg_R",
+      "bone": "leg_R",
+      "parent": "hip",
+      "pivotX": 446,
+      "pivotY": 955,
+      "zIndex": 25,
+      "defaultVisible": true,
+      "jointCapRadius": 48,
+      "meshHint": {
+        "cols": 3,
+        "rows": 8,
+        "deform": "rigid_chain"
+      },
+      "physicsGroup": "leg",
+      "bounds": {
+        "x": 373,
+        "y": 885,
+        "w": 145,
+        "h": 850
+      },
+      "description": "Independent right leg (viewer-left): rounded thigh cap, bare thigh, loose sock, lavender Mary Jane"
+    },
+    {
+      "file": "04_leg_L.png",
+      "id": "04_leg_L",
+      "bone": "leg_L",
+      "parent": "hip",
+      "pivotX": 578,
+      "pivotY": 955,
+      "zIndex": 26,
+      "defaultVisible": true,
+      "jointCapRadius": 48,
+      "meshHint": {
+        "cols": 3,
+        "rows": 8,
+        "deform": "rigid_chain"
+      },
+      "physicsGroup": "leg",
+      "bounds": {
+        "x": 505,
+        "y": 885,
+        "w": 145,
+        "h": 850
+      },
+      "description": "Independent left leg (viewer-right): rounded thigh cap, dark-navy lace garter, loose sock, Mary Jane"
+    },
+    {
+      "file": "06_arm_R.png",
+      "id": "06_arm_R",
+      "bone": "arm_R",
+      "parent": "chest",
+      "pivotX": 418,
+      "pivotY": 530,
       "zIndex": 30,
       "defaultVisible": true,
-      "description": "Full body: dress, puffy sleeves, hands, loose socks & Mary Janes"
+      "jointCapRadius": 34,
+      "meshHint": {
+        "cols": 4,
+        "rows": 8,
+        "deform": "rigid_chain"
+      },
+      "physicsGroup": "arm",
+      "bounds": {
+        "x": 166,
+        "y": 493,
+        "w": 299,
+        "h": 452
+      },
+      "description": "Independent right arm (viewer-left): bare rounded shoulder cap, puffy white sleeve, cuff & hand"
     },
     {
-      "file": "04_neck_head_base.png",
-      "id": "04_neck_head_base",
+      "file": "07_arm_L.png",
+      "id": "07_arm_L",
+      "bone": "arm_L",
+      "parent": "chest",
+      "pivotX": 606,
+      "pivotY": 530,
+      "zIndex": 31,
+      "defaultVisible": true,
+      "jointCapRadius": 34,
+      "meshHint": {
+        "cols": 4,
+        "rows": 8,
+        "deform": "rigid_chain"
+      },
+      "physicsGroup": "arm",
+      "bounds": {
+        "x": 559,
+        "y": 493,
+        "w": 298,
+        "h": 451
+      },
+      "description": "Independent left arm (viewer-right): bare rounded shoulder cap, puffy white sleeve, cuff & hand"
+    },
+    {
+      "file": "09_neck.png",
+      "id": "09_neck",
+      "bone": "neck",
+      "parent": "chest",
       "pivotX": 512,
-      "pivotY": 380,
+      "pivotY": 464,
+      "zIndex": 36,
+      "defaultVisible": true,
+      "jointCapRadius": 24,
+      "meshHint": {
+        "cols": 2,
+        "rows": 4,
+        "deform": "rigid"
+      },
+      "physicsGroup": "neck",
+      "bounds": {
+        "x": 468,
+        "y": 426,
+        "w": 88,
+        "h": 73
+      },
+      "description": "Smooth slim skin neck cylinder extending under chin & bodice collar"
+    },
+    {
+      "file": "08_torso.png",
+      "id": "08_torso",
+      "bone": "torso",
+      "parent": "chest",
+      "pivotX": 512,
+      "pivotY": 610,
       "zIndex": 40,
       "defaultVisible": true,
-      "description": "Clean featureless face & neck base"
+      "jointCapRadius": 0,
+      "meshHint": {
+        "cols": 4,
+        "rows": 5,
+        "deform": "breath"
+      },
+      "physicsGroup": "torso",
+      "bounds": {
+        "x": 360,
+        "y": 461,
+        "w": 304,
+        "h": 368
+      },
+      "description": "Independent starry navy halter bodice with gold collar, pearl chains & bare slim waist (NO arms/legs/skirt!)"
     },
     {
-      "file": "05_blush.png",
-      "id": "05_blush",
+      "file": "05_skirt.png",
+      "id": "05_skirt",
+      "bone": "skirt",
+      "parent": "hip",
       "pivotX": 512,
-      "pivotY": 328,
-      "zIndex": 50,
+      "pivotY": 725,
+      "zIndex": 44,
       "defaultVisible": true,
-      "description": "Soft rosy cheek blush overlay"
+      "jointCapRadius": 0,
+      "meshHint": {
+        "cols": 6,
+        "rows": 8,
+        "deform": "ffd_pendulum"
+      },
+      "physicsGroup": "skirt",
+      "bounds": {
+        "x": 194,
+        "y": 696,
+        "w": 637,
+        "h": 872
+      },
+      "description": "Independent starry navy/ivory pleated skirt with lavender bow, gold star chains & rear sashes"
     },
     {
-      "file": "06_eye_white_L.png",
-      "id": "06_eye_white_L",
-      "pivotX": 552,
-      "pivotY": 298,
+      "file": "10_head_base.png",
+      "id": "10_head_base",
+      "bone": "head",
+      "parent": "head",
+      "pivotX": 512,
+      "pivotY": 412,
+      "zIndex": 48,
+      "defaultVisible": true,
+      "jointCapRadius": 0,
+      "meshHint": {
+        "cols": 4,
+        "rows": 4,
+        "deform": "head_turn"
+      },
+      "physicsGroup": "head",
+      "bounds": {
+        "x": 394,
+        "y": 193,
+        "w": 236,
+        "h": 261
+      },
+      "description": "Clean featureless bald anime head oval (continuous skin under bangs)"
+    },
+    {
+      "file": "11_blush.png",
+      "id": "11_blush",
+      "bone": "head",
+      "parent": "head",
+      "pivotX": 512,
+      "pivotY": 376,
+      "zIndex": 52,
+      "defaultVisible": true,
+      "jointCapRadius": 0,
+      "meshHint": {
+        "cols": 2,
+        "rows": 2,
+        "deform": "rigid"
+      },
+      "physicsGroup": "none",
+      "bounds": {
+        "x": 420,
+        "y": 350,
+        "w": 185,
+        "h": 53
+      },
+      "description": "Soft rose cheek blush overlay"
+    },
+    {
+      "file": "12_eye_white_L.png",
+      "id": "12_eye_white_L",
+      "bone": "head",
+      "parent": "head",
+      "pivotX": 562,
+      "pivotY": 336,
       "zIndex": 60,
       "defaultVisible": true,
-      "description": "Left eye sclera (viewer-right)"
+      "jointCapRadius": 0,
+      "meshHint": {
+        "cols": 2,
+        "rows": 2,
+        "deform": "rigid"
+      },
+      "physicsGroup": "eye",
+      "bounds": {
+        "x": 529,
+        "y": 332,
+        "w": 48,
+        "h": 28
+      },
+      "description": "L eye sclera"
     },
     {
-      "file": "07_eye_white_R.png",
-      "id": "07_eye_white_R",
-      "pivotX": 467,
-      "pivotY": 298,
+      "file": "13_eye_white_R.png",
+      "id": "13_eye_white_R",
+      "bone": "head",
+      "parent": "head",
+      "pivotX": 462,
+      "pivotY": 336,
       "zIndex": 61,
       "defaultVisible": true,
-      "description": "Right eye sclera (viewer-left)"
+      "jointCapRadius": 0,
+      "meshHint": {
+        "cols": 2,
+        "rows": 2,
+        "deform": "rigid"
+      },
+      "physicsGroup": "eye",
+      "bounds": {
+        "x": 448,
+        "y": 329,
+        "w": 49,
+        "h": 32
+      },
+      "description": "R eye sclera"
     },
     {
-      "file": "08_pupil_L.png",
-      "id": "08_pupil_L",
-      "pivotX": 550,
-      "pivotY": 298,
+      "file": "14_pupil_L.png",
+      "id": "14_pupil_L",
+      "bone": "head",
+      "parent": "head",
+      "pivotX": 562,
+      "pivotY": 336,
       "zIndex": 70,
       "defaultVisible": true,
-      "description": "Left iris/pupil (amber-gold #FBBF24)"
+      "jointCapRadius": 0,
+      "meshHint": {
+        "cols": 2,
+        "rows": 2,
+        "deform": "rigid"
+      },
+      "physicsGroup": "eye",
+      "bounds": {
+        "x": 537,
+        "y": 331,
+        "w": 32,
+        "h": 28
+      },
+      "description": "L starry iris/pupil (amber-gold #FBBF24)",
+      "clipTo": "12_eye_white_L"
     },
     {
-      "file": "09_pupil_R.png",
-      "id": "09_pupil_R",
-      "pivotX": 470,
-      "pivotY": 298,
+      "file": "15_pupil_R.png",
+      "id": "15_pupil_R",
+      "bone": "head",
+      "parent": "head",
+      "pivotX": 462,
+      "pivotY": 336,
       "zIndex": 71,
       "defaultVisible": true,
-      "description": "Right iris/pupil (rose-pink #FB7299)"
+      "jointCapRadius": 0,
+      "meshHint": {
+        "cols": 2,
+        "rows": 2,
+        "deform": "rigid"
+      },
+      "physicsGroup": "eye",
+      "bounds": {
+        "x": 455,
+        "y": 328,
+        "w": 34,
+        "h": 32
+      },
+      "description": "R starry iris/pupil (rose-pink #FB7299)",
+      "clipTo": "13_eye_white_R"
     },
     {
-      "file": "10_eyelid_L.png",
-      "id": "10_eyelid_L",
-      "pivotX": 552,
-      "pivotY": 285,
+      "file": "16_eyelid_L.png",
+      "id": "16_eyelid_L",
+      "bone": "head",
+      "parent": "head",
+      "pivotX": 562,
+      "pivotY": 328,
       "zIndex": 80,
       "defaultVisible": true,
-      "description": "Left open-eye upper eyelash"
+      "jointCapRadius": 0,
+      "meshHint": {
+        "cols": 2,
+        "rows": 2,
+        "deform": "rigid"
+      },
+      "physicsGroup": "eye",
+      "bounds": {
+        "x": 524,
+        "y": 311,
+        "w": 76,
+        "h": 51
+      },
+      "description": "L crisp upper/lower eyelash"
     },
     {
-      "file": "11_eyelid_R.png",
-      "id": "11_eyelid_R",
-      "pivotX": 467,
-      "pivotY": 285,
+      "file": "17_eyelid_R.png",
+      "id": "17_eyelid_R",
+      "bone": "head",
+      "parent": "head",
+      "pivotX": 462,
+      "pivotY": 328,
       "zIndex": 81,
       "defaultVisible": true,
-      "description": "Right open-eye upper eyelash"
+      "jointCapRadius": 0,
+      "meshHint": {
+        "cols": 2,
+        "rows": 2,
+        "deform": "rigid"
+      },
+      "physicsGroup": "eye",
+      "bounds": {
+        "x": 424,
+        "y": 310,
+        "w": 76,
+        "h": 52
+      },
+      "description": "R crisp upper/lower eyelash"
     },
     {
-      "file": "10b_closed_eye_L.png",
-      "id": "10b_closed_eye_L",
-      "pivotX": 555,
-      "pivotY": 295,
+      "file": "18_closed_eye_L.png",
+      "id": "18_closed_eye_L",
+      "bone": "head",
+      "parent": "head",
+      "pivotX": 562,
+      "pivotY": 340,
       "zIndex": 85,
       "defaultVisible": false,
-      "description": "Left closed-eye blink overlay (skin lid + curved lash)"
+      "jointCapRadius": 0,
+      "meshHint": {
+        "cols": 2,
+        "rows": 2,
+        "deform": "rigid"
+      },
+      "physicsGroup": "eye",
+      "bounds": {
+        "x": 528,
+        "y": 331,
+        "w": 68,
+        "h": 18
+      },
+      "description": "L clean closed blink eyelash"
     },
     {
-      "file": "11b_closed_eye_R.png",
-      "id": "11b_closed_eye_R",
-      "pivotX": 465,
-      "pivotY": 295,
+      "file": "19_closed_eye_R.png",
+      "id": "19_closed_eye_R",
+      "bone": "head",
+      "parent": "head",
+      "pivotX": 462,
+      "pivotY": 340,
       "zIndex": 86,
       "defaultVisible": false,
-      "description": "Right closed-eye blink overlay (skin lid + curved lash)"
+      "jointCapRadius": 0,
+      "meshHint": {
+        "cols": 2,
+        "rows": 2,
+        "deform": "rigid"
+      },
+      "physicsGroup": "eye",
+      "bounds": {
+        "x": 428,
+        "y": 331,
+        "w": 68,
+        "h": 18
+      },
+      "description": "R clean closed blink eyelash"
     },
     {
-      "file": "12_brow_L.png",
-      "id": "12_brow_L",
-      "pivotX": 550,
-      "pivotY": 260,
+      "file": "20_brow_L.png",
+      "id": "20_brow_L",
+      "bone": "head",
+      "parent": "head",
+      "pivotX": 562,
+      "pivotY": 294,
       "zIndex": 90,
       "defaultVisible": true,
-      "description": "Left eyebrow (viewer-right)"
+      "jointCapRadius": 0,
+      "meshHint": {
+        "cols": 2,
+        "rows": 2,
+        "deform": "rigid"
+      },
+      "physicsGroup": "eye",
+      "bounds": {
+        "x": 534,
+        "y": 287,
+        "w": 55,
+        "h": 14
+      },
+      "description": "L arched lavender-brown eyebrow"
     },
     {
-      "file": "13_brow_R.png",
-      "id": "13_brow_R",
-      "pivotX": 469,
-      "pivotY": 260,
+      "file": "21_brow_R.png",
+      "id": "21_brow_R",
+      "bone": "head",
+      "parent": "head",
+      "pivotX": 462,
+      "pivotY": 294,
       "zIndex": 91,
       "defaultVisible": true,
-      "description": "Right eyebrow (viewer-left)"
+      "jointCapRadius": 0,
+      "meshHint": {
+        "cols": 2,
+        "rows": 2,
+        "deform": "rigid"
+      },
+      "physicsGroup": "eye",
+      "bounds": {
+        "x": 435,
+        "y": 287,
+        "w": 55,
+        "h": 14
+      },
+      "description": "R arched lavender-brown eyebrow"
     },
     {
-      "file": "14_mouth_closed.png",
-      "id": "14_mouth_closed",
-      "pivotX": 511,
-      "pivotY": 350,
+      "file": "22_mouth_closed.png",
+      "id": "22_mouth_closed",
+      "bone": "head",
+      "parent": "head",
+      "pivotX": 512,
+      "pivotY": 408,
       "zIndex": 100,
       "defaultVisible": true,
-      "description": "Neutral closed smile (no :3)"
+      "jointCapRadius": 0,
+      "meshHint": {
+        "cols": 2,
+        "rows": 2,
+        "deform": "rigid"
+      },
+      "physicsGroup": "mouth",
+      "bounds": {
+        "x": 495,
+        "y": 405,
+        "w": 34,
+        "h": 6
+      },
+      "description": "Neutral gentle closed smile (NO :3)"
     },
     {
-      "file": "15_mouth_open_small.png",
-      "id": "15_mouth_open_small",
-      "pivotX": 511,
-      "pivotY": 352,
+      "file": "23_mouth_open_small.png",
+      "id": "23_mouth_open_small",
+      "bone": "head",
+      "parent": "head",
+      "pivotX": 512,
+      "pivotY": 410,
       "zIndex": 101,
       "defaultVisible": false,
-      "description": "Open talking mouth (small/medium)"
+      "jointCapRadius": 0,
+      "meshHint": {
+        "cols": 2,
+        "rows": 2,
+        "deform": "rigid"
+      },
+      "physicsGroup": "mouth",
+      "bounds": {
+        "x": 496,
+        "y": 401,
+        "w": 32,
+        "h": 18
+      },
+      "description": "Small rounded talking mouth (NO :3)"
     },
     {
-      "file": "16_mouth_open_wide.png",
-      "id": "16_mouth_open_wide",
-      "pivotX": 511,
-      "pivotY": 353,
+      "file": "24_mouth_open_wide.png",
+      "id": "24_mouth_open_wide",
+      "bone": "head",
+      "parent": "head",
+      "pivotX": 512,
+      "pivotY": 413,
       "zIndex": 102,
       "defaultVisible": false,
-      "description": "Open singing mouth (wide)"
+      "jointCapRadius": 0,
+      "meshHint": {
+        "cols": 2,
+        "rows": 2,
+        "deform": "rigid"
+      },
+      "physicsGroup": "mouth",
+      "bounds": {
+        "x": 491,
+        "y": 400,
+        "w": 42,
+        "h": 25
+      },
+      "description": "Cheerful wide singing mouth (NO :3)"
     },
     {
-      "file": "17_mouth_smile.png",
-      "id": "17_mouth_smile",
-      "pivotX": 511,
-      "pivotY": 348,
+      "file": "25_mouth_smile.png",
+      "id": "25_mouth_smile",
+      "bone": "head",
+      "parent": "head",
+      "pivotX": 512,
+      "pivotY": 408,
       "zIndex": 103,
       "defaultVisible": false,
-      "description": "Happy wide smile arc (no :3)"
+      "jointCapRadius": 0,
+      "meshHint": {
+        "cols": 2,
+        "rows": 2,
+        "deform": "rigid"
+      },
+      "physicsGroup": "mouth",
+      "bounds": {
+        "x": 493,
+        "y": 404,
+        "w": 38,
+        "h": 9
+      },
+      "description": "Happy curved smile arc (NO :3)"
     },
     {
-      "file": "18_hair_front_L.png",
-      "id": "18_hair_front_L",
-      "pivotX": 600,
-      "pivotY": 230,
-      "zIndex": 110,
+      "file": "26_ear_R.png",
+      "id": "26_ear_R",
+      "bone": "ear_R",
+      "parent": "head",
+      "pivotX": 412,
+      "pivotY": 206,
+      "zIndex": 108,
       "defaultVisible": true,
-      "description": "Left side hair + star clip (viewer-right)"
+      "jointCapRadius": 24,
+      "meshHint": {
+        "cols": 3,
+        "rows": 4,
+        "deform": "rigid"
+      },
+      "physicsGroup": "earR",
+      "bounds": {
+        "x": 313,
+        "y": 66,
+        "w": 132,
+        "h": 176
+      },
+      "description": "Independent right fluffy cat ear (viewer-left) with rounded base"
     },
     {
-      "file": "19_hair_front_R.png",
-      "id": "19_hair_front_R",
-      "pivotX": 415,
-      "pivotY": 230,
-      "zIndex": 111,
+      "file": "27_ear_L.png",
+      "id": "27_ear_L",
+      "bone": "ear_L",
+      "parent": "head",
+      "pivotX": 612,
+      "pivotY": 206,
+      "zIndex": 109,
       "defaultVisible": true,
-      "description": "Right side hair lock (viewer-left)"
+      "jointCapRadius": 24,
+      "meshHint": {
+        "cols": 3,
+        "rows": 4,
+        "deform": "rigid"
+      },
+      "physicsGroup": "earL",
+      "bounds": {
+        "x": 579,
+        "y": 65,
+        "w": 132,
+        "h": 177
+      },
+      "description": "Independent left fluffy cat ear (viewer-right) with rounded base"
     },
     {
-      "file": "20_bangs_center.png",
-      "id": "20_bangs_center",
+      "file": "30_bangs_center.png",
+      "id": "30_bangs_center",
+      "bone": "bangs_center",
+      "parent": "head",
       "pivotX": 512,
-      "pivotY": 175,
-      "zIndex": 120,
+      "pivotY": 200,
+      "zIndex": 118,
       "defaultVisible": true,
-      "description": "Center bangs, physics sway"
+      "jointCapRadius": 0,
+      "meshHint": {
+        "cols": 5,
+        "rows": 6,
+        "deform": "ffd_pendulum"
+      },
+      "physicsGroup": "bangs",
+      "bounds": {
+        "x": 359,
+        "y": 59,
+        "w": 306,
+        "h": 430
+      },
+      "description": "Independent center bangs with ahoge & cheek curls"
     },
     {
-      "file": "21_ear_L.png",
-      "id": "21_ear_L",
-      "pivotX": 610,
-      "pivotY": 175,
-      "zIndex": 130,
+      "file": "28_hair_front_R.png",
+      "id": "28_hair_front_R",
+      "bone": "hair_front_R",
+      "parent": "head",
+      "pivotX": 408,
+      "pivotY": 245,
+      "zIndex": 122,
       "defaultVisible": true,
-      "description": "Left fluffy cat ear (viewer-right)"
+      "jointCapRadius": 0,
+      "meshHint": {
+        "cols": 4,
+        "rows": 6,
+        "deform": "ffd_pendulum"
+      },
+      "physicsGroup": "hairFrontR",
+      "bounds": {
+        "x": 286,
+        "y": 225,
+        "w": 181,
+        "h": 335
+      },
+      "description": "Independent right hair bun & side lock (viewer-left)"
     },
     {
-      "file": "22_ear_R.png",
-      "id": "22_ear_R",
-      "pivotX": 410,
-      "pivotY": 175,
-      "zIndex": 131,
+      "file": "29_hair_front_L.png",
+      "id": "29_hair_front_L",
+      "bone": "hair_front_L",
+      "parent": "head",
+      "pivotX": 616,
+      "pivotY": 245,
+      "zIndex": 123,
       "defaultVisible": true,
-      "description": "Right fluffy cat ear (viewer-left)"
+      "jointCapRadius": 0,
+      "meshHint": {
+        "cols": 4,
+        "rows": 6,
+        "deform": "ffd_pendulum"
+      },
+      "physicsGroup": "hairFrontL",
+      "bounds": {
+        "x": 550,
+        "y": 226,
+        "w": 208,
+        "h": 350
+      },
+      "description": "Independent left hair bun, side lock & large star hairclip (viewer-right)"
     },
     {
-      "file": "23_tiara_crown.png",
-      "id": "23_tiara_crown",
-      "pivotX": 505,
-      "pivotY": 62,
+      "file": "31_tiara_crown.png",
+      "id": "31_tiara_crown",
+      "bone": "tiara_crown",
+      "parent": "head",
+      "pivotX": 512,
+      "pivotY": 56,
       "zIndex": 140,
       "defaultVisible": true,
-      "description": "Floating champagne-gold starry tiara crown"
+      "jointCapRadius": 0,
+      "meshHint": {
+        "cols": 4,
+        "rows": 2,
+        "deform": "rigid"
+      },
+      "physicsGroup": "tiara",
+      "bounds": {
+        "x": 384,
+        "y": 10,
+        "w": 255,
+        "h": 94
+      },
+      "description": "Independent floating champagne-gold starry tiara crown"
     }
   ]
 }

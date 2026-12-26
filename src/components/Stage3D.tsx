@@ -46,6 +46,55 @@ function createSafeRenderer(): THREE.WebGLRenderer | null {
   }
 }
 
+function createFourPointStarTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    const cx = size / 2;
+    const cy = size / 2;
+    // Soft bloom halo around the star (alpha-safe additive glow compatible with OBS transparency)
+    const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, 56);
+    glow.addColorStop(0, 'rgba(255, 255, 255, 1.0)');
+    glow.addColorStop(0.28, 'rgba(255, 248, 220, 0.55)');
+    glow.addColorStop(0.65, 'rgba(255, 230, 180, 0.14)');
+    glow.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, size, size);
+
+    // Crisp 4-point Gemini star core
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const r = i % 2 === 0 ? 44 : 10;
+      const angle = (i * Math.PI) / 4 - Math.PI / 2;
+      const px = cx + Math.cos(angle) * r;
+      const py = cy + Math.sin(angle) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+interface TiaraStarParticle {
+  sprite: THREE.Sprite;
+  baseAngle: number;
+  orbitSpeed: number;
+  radius: number;
+  yOffset: number;
+  bobSpeed: number;
+  bobAmp: number;
+  baseScale: number;
+  twinklePhase: number;
+}
+
 export const Stage3D: React.FC<Stage3DProps> = ({
   rigRef,
   physicsBounce,
@@ -82,29 +131,70 @@ export const Stage3D: React.FC<Stage3DProps> = ({
       60
     );
 
-    // True MToon anime color pipeline: NoToneMapping + SRGBColorSpace prevents muddy PBR gray cast
+    // miHoYo-inspired bright anime color pipeline: ACESFilmicToneMapping with calibrated exposure
+    // preserves vibrant pastel MToon skin while keeping OBS alpha:true transparency 100% intact
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(Math.max(1, container.clientWidth), Math.max(1, container.clientHeight));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
     renderer.domElement.setAttribute('data-testid', 'stage-3d-canvas');
     renderer.domElement.className = 'stage-canvas';
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    // Bright frontal Japanese anime beauty lighting (eliminates gray chin shadow on MToon faces)
-    const ambient = new THREE.AmbientLight(0xffffff, 0.45);
+    // miHoYo-style soft anime studio lighting (warm frontal beauty key + sky/rose hemi + lavender rim)
+    const ambient = new THREE.AmbientLight(0xfffaff, 0.52);
     scene.add(ambient);
 
-    const hemi = new THREE.HemisphereLight(0xffffff, 0xfff4f8, 0.75);
+    const hemi = new THREE.HemisphereLight(0xffffff, 0xfce7f3, 0.82);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
-    keyLight.position.set(0.25, 0.35, 4.5);
+    const keyLight = new THREE.DirectionalLight(0xfff9f5, 1.18);
+    keyLight.position.set(0.35, 0.45, 4.5);
     scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0xfdf2f8, 0.35);
+    fillLight.position.set(-2.2, 0.6, 2.8);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0xc4b5fd, 0.68);
+    rimLight.position.set(-0.6, 2.2, -3.5);
+    scene.add(rimLight);
 
     const modelPivot = new THREE.Group();
     scene.add(modelPivot);
+
+    // Floating 4-point champagne-gold & pastel-starlight stardust VFX orbiting the tiara
+    const starTex = createFourPointStarTexture();
+    const tiaraSparkleGroup = new THREE.Group();
+    modelPivot.add(tiaraSparkleGroup);
+    const sparkleColors = [0xfde68a, 0xfffbeb, 0xf9a8d4, 0x93c5fd, 0xd8b4fe];
+    const tiaraParticles: TiaraStarParticle[] = [];
+    for (let i = 0; i < 16; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: starTex,
+        color: sparkleColors[i % sparkleColors.length],
+        transparent: true,
+        opacity: 0.85,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const sprite = new THREE.Sprite(mat);
+      tiaraSparkleGroup.add(sprite);
+      tiaraParticles.push({
+        sprite,
+        baseAngle: (i / 16) * Math.PI * 2,
+        orbitSpeed: 0.28 + (i % 4) * 0.09,
+        radius: 0.13 + (i % 5) * 0.032,
+        yOffset: -0.02 + ((i * 7) % 10) * 0.015,
+        bobSpeed: 1.5 + (i % 5) * 0.35,
+        bobAmp: 0.012 + (i % 3) * 0.006,
+        baseScale: 0.024 + (i % 4) * 0.009,
+        twinklePhase: i * 1.37,
+      });
+    }
+    const tiaraWorldPos = new THREE.Vector3(0, 1.58, 0);
 
     // Active VRM instance (null when falling back to plain GLB)
     let activeVrm: VRM | null = null;
@@ -570,6 +660,37 @@ export const Stage3D: React.FC<Stage3DProps> = ({
         bones.tiara.bone.rotation.y = bones.tiara.rot.y + Math.sin(t * 0.9) * 0.16;
       }
 
+      // Anchor & animate 4-point stardust particles around the tiara crown
+      if (loadedRoot) {
+        if (bones.tiara) {
+          bones.tiara.bone.getWorldPosition(tiaraWorldPos);
+          modelPivot.worldToLocal(tiaraWorldPos);
+          tiaraSparkleGroup.position.set(tiaraWorldPos.x, tiaraWorldPos.y + 0.04, tiaraWorldPos.z);
+        } else {
+          const headNode = activeVrm?.humanoid?.getNormalizedBoneNode('head') || bones.head?.bone;
+          if (headNode) {
+            headNode.getWorldPosition(tiaraWorldPos);
+            modelPivot.worldToLocal(tiaraWorldPos);
+            tiaraSparkleGroup.position.set(tiaraWorldPos.x, tiaraWorldPos.y + 0.29, tiaraWorldPos.z);
+          } else {
+            tiaraSparkleGroup.position.set(0, frameRef.targetY + 0.28, 0);
+          }
+        }
+        const emotionBoost = 1 + rig.sparkle * 0.65 + rig.mouthSmile * 0.25;
+        for (const p of tiaraParticles) {
+          const ang = p.baseAngle + t * p.orbitSpeed * (0.7 + bounce * 0.3);
+          p.sprite.position.set(
+            Math.cos(ang) * p.radius,
+            p.yOffset + Math.sin(t * p.bobSpeed + p.twinklePhase) * p.bobAmp * bounce,
+            Math.sin(ang) * p.radius * 0.75
+          );
+          const twinkle = 0.45 + 0.55 * Math.sin(t * 3.6 + p.twinklePhase);
+          const s = p.baseScale * (0.75 + twinkle * 0.45) * emotionBoost;
+          p.sprite.scale.set(s, s, 1);
+          (p.sprite.material as THREE.SpriteMaterial).opacity = Math.min(1, (0.35 + twinkle * 0.6) * emotionBoost);
+        }
+      }
+
       // Cat ears & articulated tail fallback (only when not SpringBone-driven)
       if (bones.earL) {
         bones.earL.bone.rotation.z =
@@ -607,6 +728,8 @@ export const Stage3D: React.FC<Stage3DProps> = ({
       if (loadedRoot) {
         VRMUtils.deepDispose(loadedRoot);
       }
+      starTex.dispose();
+      tiaraParticles.forEach((p) => (p.sprite.material as THREE.SpriteMaterial).dispose());
       renderer.dispose();
     };
   }, [rigRef, interactive, onCameraChange, modelUrl]);
