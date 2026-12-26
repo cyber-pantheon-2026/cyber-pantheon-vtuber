@@ -68,6 +68,9 @@ export interface Translations {
   cameraPanY: string;
   cameraReset: string;
   cameraHint: string;
+  loadModelBtn: string;
+  resetModelBtn: string;
+  customModelHint: string;
   obsModalTitle: string;
   obsModalSubtitle: string;
   obsRoomCode: string;
@@ -164,7 +167,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     cameraPanX: '水平位移',
     cameraPanY: '垂直位移',
     cameraReset: '重設構圖',
-    cameraHint: '可在畫布上拖曳調整位置，滾輪縮放視角。',
+    cameraHint: '左鍵拖曳旋轉，按住 Shift 加左鍵拖曳平移，滾輪縮放視角。',
+    loadModelBtn: '匯入外部 .vrm / .glb 模型',
+    resetModelBtn: '還原預設哈基米',
+    customModelHint: '支援 VRoid Studio 與 Blender 匯出之 .vrm / .glb 模型即時驅動。',
     obsModalTitle: '免安裝直播接收器整合',
     obsModalSubtitle: '直接貼上透明背景接收網址至直播軟體瀏覽器來源，無需安裝虛擬攝影機驅動。',
     obsRoomCode: '同步房間代碼',
@@ -268,7 +274,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     cameraPanX: 'Pan X',
     cameraPanY: 'Pan Y',
     cameraReset: 'Reset Camera',
-    cameraHint: 'Drag on the stage to pan/orbit and scroll to zoom.',
+    cameraHint: 'Left-drag to orbit, Shift + left-drag to pan, scroll to zoom.',
+    loadModelBtn: 'Load External .vrm / .glb Model',
+    resetModelBtn: 'Reset to Default Gemini',
+    customModelHint: 'Supports VRoid Studio .vrm and Blender .glb avatars with live tracking.',
     obsModalTitle: 'OBS Zero-Install Receiver',
     obsModalSubtitle: 'Paste the transparent Receiver URL directly into an OBS Browser Source—no virtual camera driver needed.',
     obsRoomCode: 'Sync Room ID',
@@ -372,7 +381,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     cameraPanX: '横位置',
     cameraPanY: '縦位置',
     cameraReset: '構図を初期化',
-    cameraHint: 'ステージ上でドラッグ移動、ホイールで拡大縮小できます。',
+    cameraHint: '左ドラッグで回転、Shift＋左ドラッグで平行移動、ホイールで拡大縮小。',
+    loadModelBtn: '外部 .vrm / .glb モデルを読込',
+    resetModelBtn: '初期ハキミに戻す',
+    customModelHint: 'VRoid Studio製 .vrm や Blender製 .glb モデルの即時駆動に対応。',
     obsModalTitle: '導入不要の配信受信連携',
     obsModalSubtitle: '透過受信リンクを配信ソフトのブラウザソースに貼るだけで、仮想カメラ不要で透過合成できます。',
     obsRoomCode: '同期ルーム番号',

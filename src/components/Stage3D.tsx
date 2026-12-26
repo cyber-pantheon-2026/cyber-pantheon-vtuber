@@ -9,6 +9,7 @@ interface Stage3DProps {
   physicsBounce: number;
   background: BackgroundConfig;
   camera: CameraConfig;
+  modelUrl?: string;
   onCameraChange?: (next: CameraConfig) => void;
   interactive?: boolean;
 }
@@ -46,6 +47,7 @@ export const Stage3D: React.FC<Stage3DProps> = ({
   physicsBounce,
   background,
   camera,
+  modelUrl = './assets/models/gemini_vtuber.glb',
   onCameraChange,
   interactive = true,
 }) => {
@@ -129,8 +131,9 @@ export const Stage3D: React.FC<Stage3DProps> = ({
     };
 
     const loader = new GLTFLoader();
+    setLoadState('loading');
     loader.load(
-      './assets/models/gemini_vtuber.glb',
+      modelUrl,
       (gltf) => {
         if (disposed) return;
         const root = gltf.scene;
@@ -182,11 +185,15 @@ export const Stage3D: React.FC<Stage3DProps> = ({
             pos: obj.position.clone(),
           });
 
-          if (name === 'J_Bip_C_Head') bones.head = save();
-          else if (name === 'J_Bip_C_Neck') bones.neck = save();
-          else if (name === 'J_Bip_C_UpperChest' || (!bones.chest && name === 'J_Bip_C_Chest')) bones.chest = save();
-          else if (name === 'J_Adj_L_FaceEye') bones.eyeL = save();
-          else if (name === 'J_Adj_R_FaceEye') bones.eyeR = save();
+          if (name === 'J_Bip_C_Head' || (!bones.head && /^(mixamorig:)?head$/i.test(name))) bones.head = save();
+          else if (name === 'J_Bip_C_Neck' || (!bones.neck && /^(mixamorig:)?neck$/i.test(name))) bones.neck = save();
+          else if (
+            name === 'J_Bip_C_UpperChest' ||
+            (!bones.chest && (name === 'J_Bip_C_Chest' || /^(mixamorig:)?(upperchest|chest|spine2)$/i.test(name)))
+          )
+            bones.chest = save();
+          else if (name === 'J_Adj_L_FaceEye' || (!bones.eyeL && /left.?eye$/i.test(name))) bones.eyeL = save();
+          else if (name === 'J_Adj_R_FaceEye' || (!bones.eyeR && /right.?eye$/i.test(name))) bones.eyeR = save();
           else if (name === 'Gem_CatEar_L') bones.earL = save();
           else if (name === 'Gem_CatEar_R') bones.earR = save();
           else if (name === 'Gem_Tiara') bones.tiara = save();
@@ -194,16 +201,16 @@ export const Stage3D: React.FC<Stage3DProps> = ({
           else if (name === 'Gem_Tail_02') bones.tail2 = save();
           else if (name === 'Gem_Tail_03') bones.tail3 = save();
           else if (name === 'Gem_Tail_04') bones.tail4 = save();
-          else if (name === 'J_Bip_L_UpperArm') {
+          else if (name === 'J_Bip_L_UpperArm' || /^(mixamorig:)?left.?upper.?arm$/i.test(name)) {
             obj.rotation.z += 1.15;
             obj.rotation.x += 0.06;
-          } else if (name === 'J_Bip_R_UpperArm') {
+          } else if (name === 'J_Bip_R_UpperArm' || /^(mixamorig:)?right.?upper.?arm$/i.test(name)) {
             obj.rotation.z -= 1.15;
             obj.rotation.x += 0.06;
-          } else if (name === 'J_Bip_L_LowerArm') {
+          } else if (name === 'J_Bip_L_LowerArm' || /^(mixamorig:)?left.?lower.?arm$/i.test(name)) {
             obj.rotation.z += 0.12;
             obj.rotation.y += 0.1;
-          } else if (name === 'J_Bip_R_LowerArm') {
+          } else if (name === 'J_Bip_R_LowerArm' || /^(mixamorig:)?right.?lower.?arm$/i.test(name)) {
             obj.rotation.z -= 0.12;
             obj.rotation.y -= 0.1;
           } else if (/Hair/i.test(name) && (obj as THREE.Bone).isBone) {
@@ -219,12 +226,32 @@ export const Stage3D: React.FC<Stage3DProps> = ({
       }
     );
 
+    const MORPH_ALIASES: Record<string, string[]> = {
+      blink_L: ['blink_L', 'Fcl_EYE_Close_L', 'Blink_L', 'eyeBlinkLeft', 'blinkLeft'],
+      blink_R: ['blink_R', 'Fcl_EYE_Close_R', 'Blink_R', 'eyeBlinkRight', 'blinkRight'],
+      mouth_a: ['mouth_a', 'Fcl_MTH_A', 'A', 'aa', 'jawOpen'],
+      mouth_i: ['mouth_i', 'Fcl_MTH_I', 'I', 'ih'],
+      mouth_u: ['mouth_u', 'Fcl_MTH_U', 'U', 'ou'],
+      mouth_e: ['mouth_e', 'Fcl_MTH_E', 'E', 'ee'],
+      mouth_o: ['mouth_o', 'Fcl_MTH_O', 'O', 'oh'],
+      smile: ['smile', 'Fcl_ALL_Joy', 'Joy', 'happy', 'Fcl_MTH_Fun'],
+      surprised: ['surprised', 'Fcl_ALL_Surprised', 'Surprised'],
+      angry: ['angry', 'Fcl_ALL_Angry', 'Angry'],
+      brow_up: ['brow_up', 'Fcl_BRW_Surprised', 'browInnerUp'],
+      brow_down: ['brow_down', 'Fcl_BRW_Angry', 'browDownLeft'],
+    };
+
     const setMorph = (key: string, value: number) => {
       const clamped = Math.max(0, Math.min(1, value));
+      const names = MORPH_ALIASES[key] || [key];
       for (const mesh of faceMeshes) {
-        const idx = mesh.morphTargetDictionary?.[key];
-        if (idx !== undefined && mesh.morphTargetInfluences) {
-          mesh.morphTargetInfluences[idx] = clamped;
+        if (!mesh.morphTargetDictionary || !mesh.morphTargetInfluences) continue;
+        for (const alias of names) {
+          const idx = mesh.morphTargetDictionary[alias];
+          if (idx !== undefined) {
+            mesh.morphTargetInfluences[idx] = clamped;
+            break;
+          }
         }
       }
     };
@@ -239,46 +266,68 @@ export const Stage3D: React.FC<Stage3DProps> = ({
     });
     resizeObserver.observe(container);
 
-    // Smooth pointer drag orbit & wheel zoom
-    let dragging = false;
+    // Smooth pointer drag: Left Drag = Orbit, Shift+Left Drag (or Middle/Right Drag) = Pan, Wheel = Zoom
+    let dragMode: 'none' | 'orbit' | 'pan' = 'none';
     let sx = 0;
     let sy = 0;
     let startYaw = 0;
     let startPitch = 0;
+    let startPanX = 0;
+    let startPanY = 0;
 
     const onDown = (e: PointerEvent) => {
       if (!interactive) return;
-      dragging = true;
+      const isPan = (e.button === 0 && e.shiftKey) || e.button === 1 || e.button === 2;
+      dragMode = isPan ? 'pan' : 'orbit';
       sx = e.clientX;
       sy = e.clientY;
       startYaw = orbitRef.current.yaw;
       startPitch = orbitRef.current.pitch;
+      startPanX = propsRef.current.camera.panX;
+      startPanY = propsRef.current.camera.panY;
+      renderer.domElement.style.cursor = isPan ? 'grabbing' : 'move';
       renderer.domElement.setPointerCapture(e.pointerId);
     };
     const onMove = (e: PointerEvent) => {
-      if (!dragging) return;
-      orbitRef.current.yaw = Math.max(-1.4, Math.min(1.4, startYaw + (e.clientX - sx) * 0.006));
-      orbitRef.current.pitch = Math.max(-0.45, Math.min(0.45, startPitch + (e.clientY - sy) * 0.005));
+      if (dragMode === 'none') return;
+      if (dragMode === 'pan' && onCameraChange) {
+        const dx = (e.clientX - sx) / Math.max(1, renderer.domElement.clientWidth);
+        const dy = (e.clientY - sy) / Math.max(1, renderer.domElement.clientHeight);
+        onCameraChange({
+          ...propsRef.current.camera,
+          panX: Number(Math.max(-1, Math.min(1, startPanX + dx)).toFixed(3)),
+          panY: Number(Math.max(-1, Math.min(1, startPanY + dy)).toFixed(3)),
+        });
+      } else if (dragMode === 'orbit') {
+        orbitRef.current.yaw = Math.max(-1.4, Math.min(1.4, startYaw + (e.clientX - sx) * 0.006));
+        orbitRef.current.pitch = Math.max(-0.45, Math.min(0.45, startPitch + (e.clientY - sy) * 0.005));
+      }
     };
     const onUp = (e: PointerEvent) => {
-      if (!dragging) return;
-      dragging = false;
+      if (dragMode === 'none') return;
+      dragMode = 'none';
+      renderer.domElement.style.cursor = '';
       try {
         renderer.domElement.releasePointerCapture(e.pointerId);
       } catch {
         // ignore
       }
     };
+    const onContextMenu = (e: MouseEvent) => {
+      if (interactive) e.preventDefault();
+    };
     const onWheel = (e: WheelEvent) => {
       if (!interactive || !onCameraChange) return;
       e.preventDefault();
-      const nextZoom = Math.max(0.55, Math.min(2.4, propsRef.current.camera.zoom - e.deltaY * 0.0012));
+      const nextZoom = Math.max(0.35, Math.min(2.4, propsRef.current.camera.zoom - e.deltaY * 0.0012));
       onCameraChange({ ...propsRef.current.camera, zoom: Number(nextZoom.toFixed(2)) });
     };
 
     renderer.domElement.addEventListener('pointerdown', onDown);
     renderer.domElement.addEventListener('pointermove', onMove);
     renderer.domElement.addEventListener('pointerup', onUp);
+    renderer.domElement.addEventListener('pointercancel', onUp);
+    renderer.domElement.addEventListener('contextmenu', onContextMenu);
     renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
 
     // Animation loop driving real 169-bone rig + 12 Face Morph Targets
@@ -294,10 +343,10 @@ export const Stage3D: React.FC<Stage3DProps> = ({
       const phys = stepPhysics(physRef.current, rig, bounce, dt);
       const t = phys.time;
 
-      // Camera framing
-      const dist = frameRef.baseDist / Math.max(0.5, cam.zoom);
-      const lookX = -cam.panX * 0.9;
-      const lookY = frameRef.targetY + cam.panY * 0.9;
+      // Camera framing (panX/panY move character naturally in screen space)
+      const dist = frameRef.baseDist / Math.max(0.35, cam.zoom);
+      const lookX = -cam.panX * 1.1;
+      const lookY = frameRef.targetY + cam.panY * 1.1;
       cam3d.position.set(lookX, lookY + 0.04, dist);
       cam3d.lookAt(lookX, lookY, 0);
 
@@ -394,10 +443,12 @@ export const Stage3D: React.FC<Stage3DProps> = ({
       renderer.domElement.removeEventListener('pointerdown', onDown);
       renderer.domElement.removeEventListener('pointermove', onMove);
       renderer.domElement.removeEventListener('pointerup', onUp);
+      renderer.domElement.removeEventListener('pointercancel', onUp);
+      renderer.domElement.removeEventListener('contextmenu', onContextMenu);
       renderer.domElement.removeEventListener('wheel', onWheel);
       renderer.dispose();
     };
-  }, [rigRef, interactive, onCameraChange]);
+  }, [rigRef, interactive, onCameraChange, modelUrl]);
 
   const bgStyle: React.CSSProperties =
     background.mode === 'green'

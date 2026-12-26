@@ -82,6 +82,35 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('local');
   const [obsOpen, setObsOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<MobileTab>('expr');
+  const [customModelUrl, setCustomModelUrl] = useState<string | null>(null);
+  const [customModelName, setCustomModelName] = useState<string | null>(null);
+  const modelInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (customModelUrl) URL.revokeObjectURL(customModelUrl);
+    };
+  }, [customModelUrl]);
+
+  const handleModelFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const nextUrl = URL.createObjectURL(file);
+    setCustomModelUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return nextUrl;
+    });
+    setCustomModelName(file.name);
+    e.target.value = '';
+  };
+
+  const handleResetCustomModel = () => {
+    setCustomModelUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setCustomModelName(null);
+  };
 
   // High-frequency refs so render loop runs at 60fps without React re-renders
   const baseRigRef = useRef<FaceRigState>({ ...DEFAULT_RIG });
@@ -474,7 +503,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           </div>
           <input
             type="range"
-            min={0.55}
+            min={0.35}
             max={2.4}
             step={0.05}
             value={camera.zoom}
@@ -488,8 +517,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           </div>
           <input
             type="range"
-            min={-0.5}
-            max={0.5}
+            min={-1.0}
+            max={1.0}
             step={0.02}
             value={camera.panX}
             onChange={(e) => setCamera((c) => ({ ...c, panX: parseFloat(e.target.value) }))}
@@ -502,8 +531,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           </div>
           <input
             type="range"
-            min={-0.5}
-            max={0.5}
+            min={-1.0}
+            max={1.0}
             step={0.02}
             value={camera.panY}
             onChange={(e) => setCamera((c) => ({ ...c, panY: parseFloat(e.target.value) }))}
@@ -511,6 +540,38 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
         </label>
       </div>
       <p className="panel-hint">{t.cameraHint}</p>
+
+      {studioMode === '3d' && (
+        <div style={{ marginTop: '0.85rem', paddingTop: '0.75rem', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+          <input
+            ref={modelInputRef}
+            type="file"
+            accept=".vrm,.glb,.gltf"
+            style={{ display: 'none' }}
+            onChange={handleModelFileChange}
+            data-testid="custom-model-input"
+          />
+          <button
+            type="button"
+            className="btn-secondary"
+            style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.45rem' }}
+            onClick={() => modelInputRef.current?.click()}
+            data-testid="load-custom-model-btn"
+          >
+            <Upload size={14} />
+            <span>{t.loadModelBtn}</span>
+          </button>
+          {customModelName && (
+            <div style={{ marginTop: '0.45rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', fontSize: '0.78rem', color: '#cbd5e1' }}>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{customModelName}</span>
+              <button type="button" className="btn-link" onClick={handleResetCustomModel}>
+                {t.resetModelBtn}
+              </button>
+            </div>
+          )}
+          <p className="panel-hint" style={{ marginTop: '0.4rem' }}>{t.customModelHint}</p>
+        </div>
+      )}
     </div>
   );
 
@@ -630,6 +691,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               physicsBounce={overrides.physicsBounce}
               background={background}
               camera={camera}
+              modelUrl={customModelUrl || './assets/models/gemini_vtuber.glb'}
               onCameraChange={setCamera}
             />
           )}

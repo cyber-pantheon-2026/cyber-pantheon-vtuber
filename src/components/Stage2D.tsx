@@ -161,8 +161,8 @@ export const Stage2D: React.FC<Stage2DProps> = ({
       const dy = (e.clientY - startY) / Math.max(1, canvas.clientHeight);
       onCameraChange({
         ...propsRef.current.camera,
-        panX: Math.max(-0.5, Math.min(0.5, startPanX + dx)),
-        panY: Math.max(-0.5, Math.min(0.5, startPanY + dy)),
+        panX: Math.max(-1.0, Math.min(1.0, startPanX + dx)),
+        panY: Math.max(-1.0, Math.min(1.0, startPanY + dy)),
       });
     };
 
@@ -179,7 +179,7 @@ export const Stage2D: React.FC<Stage2DProps> = ({
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const delta = -e.deltaY * 0.0012;
-      const nextZoom = Math.max(0.55, Math.min(2.4, propsRef.current.camera.zoom + delta));
+      const nextZoom = Math.max(0.35, Math.min(2.4, propsRef.current.camera.zoom + delta));
       onCameraChange({ ...propsRef.current.camera, zoom: Number(nextZoom.toFixed(2)) });
     };
 
@@ -260,9 +260,10 @@ export const Stage2D: React.FC<Stage2DProps> = ({
       const layers = layersRef.current;
       if (layers.length > 0) {
         const { width: srcW, height: srcH } = canvasDimRef.current;
-        const scale = (ch * 1.06 * cam.zoom) / srcH;
+        // Full-body friendly default scale (fit entire 1024px height cleanly; zoom out to 35% or pan freely)
+        const scale = (ch * 0.96 * cam.zoom) / srcH;
         const centerX = cw * (0.5 + cam.panX);
-        const centerY = ch * (0.52 + cam.panY);
+        const centerY = ch * (0.5 + cam.panY);
 
         // Step per-part spring physics
         const yaw = phys.smoothedYaw;
