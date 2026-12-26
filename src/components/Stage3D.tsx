@@ -201,10 +201,10 @@ export const Stage3D: React.FC<Stage3DProps> = ({
       root.position.z -= center.z;
       root.position.y -= box.min.y;
 
-      // Frame upper-body + head + floating tiara with generous headroom
+      // Frame upper-body + head + floating tiara with generous headroom (tuned for 6.38-head 1.63m proportions)
       const h = Math.max(0.5, size.y);
-      frameRef.targetY = h * 0.74;
-      frameRef.baseDist = h * 1.18;
+      frameRef.targetY = h * 0.8;
+      frameRef.baseDist = h * 0.96;
 
       // Traverse scene for frustum culling, fallback GLB MToon-like brighten, and custom bones
       root.traverse((obj) => {

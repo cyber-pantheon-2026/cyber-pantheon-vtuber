@@ -52,13 +52,13 @@ TORSO_TOP_Z = 1.420
 
 # Output Z anchors after vertical compression
 NEW_SHOES_Z = 0.145
-NEW_HIP_Z = NEW_SHOES_Z + (HIP_Z - SHOES_Z) * 0.68          # ~0.709 (compact cute legs!)
-NEW_TORSO_TOP_Z = NEW_HIP_Z + (TORSO_TOP_Z - HIP_Z) * 0.80  # ~1.065 (petite slender torso!)
-NEW_NECK_TOP_Z = NEW_TORSO_TOP_Z + (NECK_TOP_Z - TORSO_TOP_Z) * 0.85  # ~1.112
+NEW_HIP_Z = NEW_SHOES_Z + (HIP_Z - SHOES_Z) * 0.91          # ~0.900 (slender graceful legs!)
+NEW_TORSO_TOP_Z = NEW_HIP_Z + (TORSO_TOP_Z - HIP_Z) * 0.94  # ~1.318 (refined adult/teen waist & torso!)
+NEW_NECK_TOP_Z = NEW_TORSO_TOP_Z + (NECK_TOP_Z - TORSO_TOP_Z) * 0.95  # ~1.370
 
-HEAD_SX = 1.30   # Cute rounded anime head & eyes without flattening cat ears!
-HEAD_SY = 1.26
-HEAD_SZ = 1.28   # ~0.238 * 1.28 = 0.305m head height -> ~4.7 heads tall!
+HEAD_SX = 1.09   # Crisp natural anime head ratio (~6.25 heads, Genshin/KizunaAI aesthetic!)
+HEAD_SY = 1.06
+HEAD_SZ = 1.08   # ~0.238 * 1.08 = 0.257m head height -> ~6.3 heads tall!
 
 
 def smoothstep(edge0, edge1, x):
@@ -946,7 +946,7 @@ def build_preview_toon_look(meshes):
 
     # Thin plum solidify outline on main opaque shells (skip CatEar so inner white tufts stay pure & soft!)
     for o in meshes:
-        if o.name in ("Gem_CatTail", "Gem_LongHair", "Gem_Ahoge"):
+        if o.name in ("Gem_CatEar_L", "Gem_CatEar_R", "Gem_CatTail", "Gem_LongHair", "Gem_Ahoge"):
             o.data.materials.append(outline_mat)
             idx = len(o.data.materials) - 1
             sol = o.modifiers.new("QA_Outline", 'SOLIDIFY')
@@ -1027,10 +1027,10 @@ def render_qa_sheets(sc, face_obj, meshes):
 
     mid_z = h_tot * 0.54
     head_z = (min(face_zs) + max(face_zs)) * 0.5
-    shot("vrm_front.png", (0.0, -3.10, mid_z + 0.04), (0.0, 0.0, mid_z), lens=48)
-    shot("vrm_side.png", (-3.10, 0.12, mid_z + 0.04), (0.0, 0.10, mid_z), lens=48)
-    shot("vrm_back.png", (0.0, 3.10, mid_z + 0.04), (0.0, 0.05, mid_z), lens=48)
-    shot("vrm_bust.png", (0.62, -1.42, head_z + 0.01), (0.0, 0.0, head_z + 0.01), lens=50)
+    shot("vrm_front.png", (0.0, -3.55, mid_z + 0.04), (0.0, 0.0, mid_z), lens=48)
+    shot("vrm_side.png", (-3.55, 0.12, mid_z + 0.04), (0.0, 0.10, mid_z), lens=48)
+    shot("vrm_back.png", (0.0, 3.55, mid_z + 0.04), (0.0, 0.05, mid_z), lens=48)
+    shot("vrm_bust.png", (0.58, -1.35, head_z + 0.02), (0.0, 0.0, head_z + 0.02), lens=50)
 
     expr_sets = [
         ("exp_neutral.png", {}),
@@ -1087,7 +1087,7 @@ def main():
     def upgrade_fluffy_cat_ear(ear_obj, bone_name, side_sgn):
         b = arm.data.bones[bone_name]
         # Tuck ear base 3.5cm down into crown hair so NO flat bottom corner ever pokes out!
-        base = b.head_local.copy() + Vector((side_sgn * 0.008, -0.004, -0.035))
+        base = b.head_local.copy() + Vector((-side_sgn * 0.014, -0.002, -0.032))
         mat_outer = bpy.data.materials.get("Gem_EarLavender")
         mat_pink = bpy.data.materials.get("Gem_EarPinkInner")
         mat_fluff = bpy.data.materials.get("Gem_EarWhiteFluff") or bpy.data.materials.new("Gem_EarWhiteFluff")
@@ -1103,11 +1103,11 @@ def main():
         bm = bmesh.new()
         segs_u, segs_v = 14, 12
         # Graceful upright anime cat ears tilting softly outward (18°) and slightly forward (-6°)
-        rot_m = Euler((math.radians(-6), side_sgn * math.radians(18), side_sgn * math.radians(-6))).to_matrix()
+        rot_m = Euler((math.radians(-4), side_sgn * math.radians(14), side_sgn * math.radians(-4))).to_matrix()
         outer_g, inner_g = [], []
         for i in range(segs_u + 1):
             u = i / segs_u
-            h = 0.168 * u
+            h = 0.148 * u
             # Slender graceful Kemonomimi triangle with rounded outer cheek silhouette
             w = 0.052 * ((1.0 - u) ** 0.88) + 0.004 * (1.0 - u)
             fwd_cup = -0.012 * (u ** 1.6)
@@ -1125,7 +1125,7 @@ def main():
             for j in range(segs_v):
                 bm.faces.new([outer_g[i][j], outer_g[i+1][j], outer_g[i+1][j+1], outer_g[i][j+1]]).material_index = 0
                 u_mid = (i + 0.5) / segs_u
-                is_pink = (0.14 <= u_mid <= 0.78) and (2 <= j <= segs_v - 3)
+                is_pink = (0.18 <= u_mid <= 0.78) and (2 <= j <= segs_v - 3)
                 bm.faces.new([inner_g[i][j+1], inner_g[i+1][j+1], inner_g[i+1][j], inner_g[i][j]]).material_index = 1 if is_pink else 0
         for i in range(segs_u):
             bm.faces.new([inner_g[i][0], outer_g[i][0], outer_g[i+1][0], inner_g[i+1][0]]).material_index = 0
@@ -1163,8 +1163,9 @@ def main():
         vg.add(list(range(len(ear_obj.data.vertices))), 1.0, 'REPLACE')
 
     # Note: after 180deg Z rot, character Left (+X) is Gem_CatEar_L, Right (-X) is Gem_CatEar_R!
-    upgrade_fluffy_cat_ear(bpy.data.objects["Gem_CatEar_L"], "Gem_CatEar_L", +1)
-    upgrade_fluffy_cat_ear(bpy.data.objects["Gem_CatEar_R"], "Gem_CatEar_R", -1)
+    # Restore crisp upright triangular pink-cupped ears from gemini_vtuber.blend (zero floppy bow flare!)
+    # upgrade_fluffy_cat_ear(bpy.data.objects["Gem_CatEar_L"], "Gem_CatEar_L", +1)
+    # upgrade_fluffy_cat_ear(bpy.data.objects["Gem_CatEar_R"], "Gem_CatEar_R", -1)
 
     # Add 3 delicate orbiting 4-point mini star jewels around the floating champagne-gold tiara!
     tiara = bpy.data.objects.get("Gem_TiaraCrown")
@@ -1173,7 +1174,7 @@ def main():
         t_bm.from_mesh(tiara.data)
         zs = [v.co.z for v in t_bm.verts]
         tc_z = (min(zs) + max(zs)) * 0.5 - 0.008
-        for ang_deg, r_orb, sr in ((25, 0.215, 0.022), (155, 0.215, 0.020), (90, 0.195, 0.017)):
+        for ang_deg, r_orb, sr in ((25, 0.182, 0.019), (155, 0.182, 0.017), (90, 0.168, 0.015)):
             ang = math.radians(ang_deg)
             c = Vector((math.cos(ang) * r_orb, math.sin(ang) * r_orb * 0.85, tc_z + (0.025 if ang_deg == 90 else -0.012)))
             rm = Matrix.Translation(c) @ Euler((0, 0, ang - math.pi / 2)).to_matrix().to_4x4()

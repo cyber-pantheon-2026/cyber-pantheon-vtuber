@@ -514,7 +514,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             setCamera(
               studioMode === '2d'
                 ? { zoom: 1.0, panX: 0, panY: 0 }
-                : { zoom: 0.52, panX: 0, panY: -0.32 }
+                : { zoom: 0.42, panX: 0, panY: -0.44 }
             )
           }
         >
