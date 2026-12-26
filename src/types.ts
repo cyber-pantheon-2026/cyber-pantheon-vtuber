@@ -5,7 +5,15 @@ export type Locale = 'zh-TW' | 'en' | 'ja';
 export type BackgroundMode = 'transparent' | 'green' | 'magenta' | 'solid' | 'image';
 export type TrackingSource = 'mouse' | 'demo' | 'webcam';
 
-export type ExpressionPresetId = 'neutral' | 'smile' | 'wink' | 'surprised' | 'blush' | 'hype';
+export type ExpressionPresetId =
+  | 'neutral'
+  | 'smile'
+  | 'wink'
+  | 'surprised'
+  | 'blush'
+  | 'hype'
+  | 'gloom'
+  | 'angry';
 
 export interface FaceRigState {
   headYaw: number;       // -1 .. 1 (left .. right)
@@ -20,6 +28,9 @@ export interface FaceRigState {
   surprised: number;     // 0 .. 1
   blush: number;         // 0 .. 1
   sparkle: number;       // 0 .. 1
+  angry?: number;        // 0 .. 1
+  gloom?: number;        // 0 .. 1
+  activePreset?: ExpressionPresetId;
 }
 
 export interface ExpressionOverrides {
@@ -31,6 +42,8 @@ export interface ExpressionOverrides {
   blush: number;
   physicsBounce: number; // 0 .. 2 (default 1.0)
   sparkle: number;
+  angry?: number;
+  gloom?: number;
 }
 
 export interface BackgroundConfig {
@@ -95,10 +108,12 @@ export const DEFAULT_BACKGROUND: BackgroundConfig = {
 };
 
 export const EXPRESSION_PRESETS: Record<ExpressionPresetId, Partial<ExpressionOverrides>> = {
-  neutral: { smile: 0.2, blinkLeft: 0, blinkRight: 0, mouthOpen: 0, surprised: 0, blush: 0, sparkle: 0.25 },
-  smile: { smile: 1.0, blinkLeft: 0.12, blinkRight: 0.12, mouthOpen: 0.28, surprised: 0, blush: 0.35, sparkle: 0.65 },
-  wink: { smile: 0.85, blinkLeft: 0, blinkRight: 1.0, mouthOpen: 0.15, surprised: 0, blush: 0.3, sparkle: 0.7 },
-  surprised: { smile: 0, blinkLeft: 0, blinkRight: 0, mouthOpen: 0.85, surprised: 1.0, blush: 0.15, sparkle: 0.5 },
-  blush: { smile: 0.55, blinkLeft: 0.18, blinkRight: 0.18, mouthOpen: 0.05, surprised: 0, blush: 1.0, sparkle: 0.45 },
-  hype: { smile: 1.0, blinkLeft: 0, blinkRight: 0, mouthOpen: 0.6, surprised: 0.3, blush: 0.5, sparkle: 1.0 },
+  neutral: { smile: 0.2, blinkLeft: 0, blinkRight: 0, mouthOpen: 0, surprised: 0, blush: 0, sparkle: 0.25, angry: 0, gloom: 0 },
+  smile: { smile: 1.0, blinkLeft: 0.12, blinkRight: 0.12, mouthOpen: 0.28, surprised: 0, blush: 0.35, sparkle: 0.65, angry: 0, gloom: 0 },
+  wink: { smile: 0.85, blinkLeft: 0, blinkRight: 1.0, mouthOpen: 0.15, surprised: 0, blush: 0.3, sparkle: 0.7, angry: 0, gloom: 0 },
+  surprised: { smile: 0, blinkLeft: 0, blinkRight: 0, mouthOpen: 0.85, surprised: 1.0, blush: 0.15, sparkle: 0.5, angry: 0, gloom: 0 },
+  blush: { smile: 0.55, blinkLeft: 0.18, blinkRight: 0.18, mouthOpen: 0.05, surprised: 0, blush: 1.0, sparkle: 0.45, angry: 0, gloom: 0 },
+  hype: { smile: 1.0, blinkLeft: 0, blinkRight: 0, mouthOpen: 0.6, surprised: 0.3, blush: 0.5, sparkle: 1.0, angry: 0, gloom: 0 },
+  gloom: { smile: 0, blinkLeft: 0.35, blinkRight: 0.35, mouthOpen: 0.05, surprised: 0, blush: 0, sparkle: 0, angry: 0, gloom: 1.0 },
+  angry: { smile: 0, blinkLeft: 0.1, blinkRight: 0.1, mouthOpen: 0.45, surprised: 0.2, blush: 0.45, sparkle: 0.2, angry: 1.0, gloom: 0 },
 };

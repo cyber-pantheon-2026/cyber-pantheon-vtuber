@@ -1,15 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { GLTFLoader, GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { VRM, VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { BackgroundConfig, CameraConfig, FaceRigState } from '../types';
 import { createPhysicsState, stepPhysics } from '../engine/physics';
+
+const DEFAULT_VRM_URL = './assets/models/gemini_vtuber.vrm';
+const DEFAULT_GLB_URL = './assets/models/gemini_vtuber.glb';
 
 interface Stage3DProps {
   rigRef: React.MutableRefObject<FaceRigState>;
   physicsBounce: number;
   background: BackgroundConfig;
   camera: CameraConfig;
-  modelUrl?: string;
+  modelUrl?: string | null;
   onCameraChange?: (next: CameraConfig) => void;
   interactive?: boolean;
 }
@@ -47,7 +51,7 @@ export const Stage3D: React.FC<Stage3DProps> = ({
   physicsBounce,
   background,
   camera,
-  modelUrl = './assets/models/gemini_vtuber.glb',
+  modelUrl,
   onCameraChange,
   interactive = true,
 }) => {
@@ -57,6 +61,7 @@ export const Stage3D: React.FC<Stage3DProps> = ({
   propsRef.current = { physicsBounce, background, camera };
   const orbitRef = useRef({ yaw: 0, pitch: 0 });
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [activeFormat, setActiveFormat] = useState<'vrm' | 'glb' | 'none'>('none');
 
   useEffect(() => {
     const container = containerRef.current;
@@ -77,36 +82,36 @@ export const Stage3D: React.FC<Stage3DProps> = ({
       60
     );
 
+    // True MToon anime color pipeline: NoToneMapping + SRGBColorSpace prevents muddy PBR gray cast
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(Math.max(1, container.clientWidth), Math.max(1, container.clientHeight));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMapping = THREE.NoToneMapping;
     renderer.domElement.setAttribute('data-testid', 'stage-3d-canvas');
     renderer.domElement.className = 'stage-canvas';
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    // Bright, soft Japanese anime / MToon studio lighting (zero dark face shadows)
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x8b7eb8, 1.55);
+    // Bright frontal Japanese anime beauty lighting (eliminates gray chin shadow on MToon faces)
+    const ambient = new THREE.AmbientLight(0xffffff, 0.45);
+    scene.add(ambient);
+
+    const hemi = new THREE.HemisphereLight(0xffffff, 0xfff4f8, 0.75);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xfffaf4, 1.35);
-    keyLight.position.set(1.6, 2.4, 4.2);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
+    keyLight.position.set(0.25, 0.35, 4.5);
     scene.add(keyLight);
-
-    const fillLight = new THREE.DirectionalLight(0xf0f4ff, 0.78);
-    fillLight.position.set(-2.2, 1.5, 3.2);
-    scene.add(fillLight);
-
-    const rimLight = new THREE.DirectionalLight(0xd8b4fe, 0.72);
-    rimLight.position.set(-1.6, 2.4, -2.8);
-    scene.add(rimLight);
 
     const modelPivot = new THREE.Group();
     scene.add(modelPivot);
 
-    // Bound rig handles discovered on GLB load
+    // Active VRM instance (null when falling back to plain GLB)
+    let activeVrm: VRM | null = null;
+    let loadedRoot: THREE.Object3D | null = null;
+    let springControlledObjects = new Set<THREE.Object3D>();
+
+    // Fallback GLB rig handles
     let faceMeshes: THREE.Mesh[] = [];
     const bones: Record<string, BoneRest | null> = {
       head: null,
@@ -124,67 +129,128 @@ export const Stage3D: React.FC<Stage3DProps> = ({
     };
     const hairBones: BoneRest[] = [];
 
-    // Framing parameters auto-calibrated from GLB bounding box
+    // Framing parameters auto-calibrated from bounding box
     const frameRef = {
       targetY: 1.22,
       baseDist: 1.75,
     };
 
     const loader = new GLTFLoader();
-    setLoadState('loading');
-    loader.load(
-      modelUrl,
-      (gltf) => {
-        if (disposed) return;
-        const root = gltf.scene;
-        modelPivot.add(root);
+    loader.register((parser) => new VRMLoaderPlugin(parser));
 
-        // VRM / MMD models face -Z by default -> rotate 180deg to face the camera (+Z)
+    const bindLoadedGltf = (gltf: GLTF) => {
+      if (disposed) return;
+
+      const vrm = (gltf.userData?.vrm as VRM | undefined) ?? null;
+      activeVrm = vrm;
+      const root = vrm ? vrm.scene : gltf.scene;
+      loadedRoot = root;
+
+      if (vrm) {
+        // VRMUtils.rotateVRM0 aligns VRM 0.x (-Z forward) to +Z forward; VRM 1.0 is already +Z forward
+        VRMUtils.rotateVRM0(vrm);
+
+        // Relax T-pose into natural anime A-pose via VRM normalized humanoid bones
+        const leftUpperArm = vrm.humanoid?.getNormalizedBoneNode('leftUpperArm');
+        const rightUpperArm = vrm.humanoid?.getNormalizedBoneNode('rightUpperArm');
+        const leftLowerArm = vrm.humanoid?.getNormalizedBoneNode('leftLowerArm');
+        const rightLowerArm = vrm.humanoid?.getNormalizedBoneNode('rightLowerArm');
+        if (leftUpperArm) {
+          leftUpperArm.rotation.z = -1.12;
+          leftUpperArm.rotation.x = 0.05;
+        }
+        if (rightUpperArm) {
+          rightUpperArm.rotation.z = 1.12;
+          rightUpperArm.rotation.x = 0.05;
+        }
+        if (leftLowerArm) {
+          leftLowerArm.rotation.z = -0.12;
+          leftLowerArm.rotation.y = 0.1;
+        }
+        if (rightLowerArm) {
+          rightLowerArm.rotation.z = 0.12;
+          rightLowerArm.rotation.y = -0.1;
+        }
+
+        // Track SpringBone-managed nodes so manual fallback anims don't fight SpringBone physics
+        springControlledObjects = new Set<THREE.Object3D>();
+        if (vrm.springBoneManager) {
+          vrm.springBoneManager.joints.forEach((joint) => {
+            if (joint.bone) springControlledObjects.add(joint.bone);
+          });
+        }
+
+        // Apply initial normalized pose before measuring bounds
+        vrm.update(0);
+      } else {
+        // Pure GLB / MMD models face -Z by default -> rotate 180deg to face camera (+Z)
         root.rotation.y = Math.PI;
+      }
 
-        // Inspect bounding box & center horizontally on X/Z, feet at Y=0
-        root.updateMatrixWorld(true);
-        const box = new THREE.Box3().setFromObject(root);
-        const size = new THREE.Vector3();
-        const center = new THREE.Vector3();
-        box.getSize(size);
-        box.getCenter(center);
+      modelPivot.add(root);
 
-        root.position.x -= center.x;
-        root.position.z -= center.z;
-        root.position.y -= box.min.y;
+      // Center horizontally on X/Z, place feet at Y=0
+      root.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(root);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
 
-        // Frame upper-body + head + floating tiara with generous headroom
-        const h = Math.max(0.5, size.y);
-        frameRef.targetY = h * 0.74;
-        frameRef.baseDist = h * 1.18;
+      root.position.x -= center.x;
+      root.position.z -= center.z;
+      root.position.y -= box.min.y;
 
-        // Bind Face morph targets + skeleton bones
-        root.traverse((obj) => {
-          if ((obj as THREE.Mesh).isMesh) {
-            const mesh = obj as THREE.Mesh;
-            mesh.frustumCulled = false;
+      // Frame upper-body + head + floating tiara with generous headroom
+      const h = Math.max(0.5, size.y);
+      frameRef.targetY = h * 0.74;
+      frameRef.baseDist = h * 1.18;
+
+      // Traverse scene for frustum culling, fallback GLB MToon-like brighten, and custom bones
+      root.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          const mesh = obj as THREE.Mesh;
+          mesh.frustumCulled = false;
+
+          if (!vrm) {
             if (mesh.morphTargetDictionary && mesh.morphTargetInfluences) {
               faceMeshes.push(mesh);
             }
-            // Ensure anime materials stay bright and crisp without harsh specular blowout
+            // Bright MToon-like pastel finish for pure GLB fallback under NoToneMapping
             const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
             mats.forEach((m) => {
-              if (m && 'roughness' in m && typeof (m as THREE.MeshStandardMaterial).roughness === 'number') {
+              if (m && (m as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
                 const std = m as THREE.MeshStandardMaterial;
-                std.roughness = Math.max(std.roughness, 0.55);
-                std.metalness = Math.min(std.metalness, 0.35);
+                std.roughness = Math.max(std.roughness, 0.85);
+                std.metalness = Math.min(std.metalness, 0.08);
+                if (std.map && !std.emissiveMap) {
+                  std.emissiveMap = std.map;
+                  std.emissive = new THREE.Color(0xffffff);
+                  std.emissiveIntensity = 0.22;
+                }
+                std.needsUpdate = true;
               }
             });
           }
+        }
 
-          const name = obj.name || '';
-          const save = (): BoneRest => ({
-            bone: obj,
-            rot: obj.rotation.clone(),
-            pos: obj.position.clone(),
-          });
+        const name = obj.name || '';
+        const save = (): BoneRest => ({
+          bone: obj,
+          rot: obj.rotation.clone(),
+          pos: obj.position.clone(),
+        });
 
+        // Custom Gemini accessory bones (tiara levitation, plus ear/tail fallback if not SpringBone)
+        if (name === 'Gem_Tiara') bones.tiara = save();
+        else if (name === 'Gem_CatEar_L' && !springControlledObjects.has(obj)) bones.earL = save();
+        else if (name === 'Gem_CatEar_R' && !springControlledObjects.has(obj)) bones.earR = save();
+        else if (name === 'Gem_Tail_01' && !springControlledObjects.has(obj)) bones.tail1 = save();
+        else if (name === 'Gem_Tail_02' && !springControlledObjects.has(obj)) bones.tail2 = save();
+        else if (name === 'Gem_Tail_03' && !springControlledObjects.has(obj)) bones.tail3 = save();
+        else if (name === 'Gem_Tail_04' && !springControlledObjects.has(obj)) bones.tail4 = save();
+
+        if (!vrm) {
           if (name === 'J_Bip_C_Head' || (!bones.head && /^(mixamorig:)?head$/i.test(name))) bones.head = save();
           else if (name === 'J_Bip_C_Neck' || (!bones.neck && /^(mixamorig:)?neck$/i.test(name))) bones.neck = save();
           else if (
@@ -194,13 +260,6 @@ export const Stage3D: React.FC<Stage3DProps> = ({
             bones.chest = save();
           else if (name === 'J_Adj_L_FaceEye' || (!bones.eyeL && /left.?eye$/i.test(name))) bones.eyeL = save();
           else if (name === 'J_Adj_R_FaceEye' || (!bones.eyeR && /right.?eye$/i.test(name))) bones.eyeR = save();
-          else if (name === 'Gem_CatEar_L') bones.earL = save();
-          else if (name === 'Gem_CatEar_R') bones.earR = save();
-          else if (name === 'Gem_Tiara') bones.tiara = save();
-          else if (name === 'Gem_Tail_01') bones.tail1 = save();
-          else if (name === 'Gem_Tail_02') bones.tail2 = save();
-          else if (name === 'Gem_Tail_03') bones.tail3 = save();
-          else if (name === 'Gem_Tail_04') bones.tail4 = save();
           else if (name === 'J_Bip_L_UpperArm' || /^(mixamorig:)?left.?upper.?arm$/i.test(name)) {
             obj.rotation.z += 1.15;
             obj.rotation.x += 0.06;
@@ -216,15 +275,49 @@ export const Stage3D: React.FC<Stage3DProps> = ({
           } else if (/Hair/i.test(name) && (obj as THREE.Bone).isBone) {
             hairBones.push(save());
           }
-        });
+        }
+      });
 
-        setLoadState('ready');
-      },
-      undefined,
-      () => {
-        if (!disposed) setLoadState('error');
+      setActiveFormat(vrm ? 'vrm' : 'glb');
+      setLoadState('ready');
+    };
+
+    const loadModelWithFallback = () => {
+      setLoadState('loading');
+      setActiveFormat('none');
+
+      if (modelUrl) {
+        loader.load(
+          modelUrl,
+          bindLoadedGltf,
+          undefined,
+          () => {
+            if (!disposed) setLoadState('error');
+          }
+        );
+        return;
       }
-    );
+
+      // Default priority: try gemini_vtuber.vrm first, smoothly fall back to gemini_vtuber.glb
+      loader.load(
+        DEFAULT_VRM_URL,
+        bindLoadedGltf,
+        undefined,
+        () => {
+          if (disposed) return;
+          loader.load(
+            DEFAULT_GLB_URL,
+            bindLoadedGltf,
+            undefined,
+            () => {
+              if (!disposed) setLoadState('error');
+            }
+          );
+        }
+      );
+    };
+
+    loadModelWithFallback();
 
     const MORPH_ALIASES: Record<string, string[]> = {
       blink_L: ['blink_L', 'Fcl_EYE_Close_L', 'Blink_L', 'eyeBlinkLeft', 'blinkLeft'],
@@ -254,6 +347,12 @@ export const Stage3D: React.FC<Stage3DProps> = ({
           }
         }
       }
+    };
+
+    const setVrmExpr = (vrm: VRM, name: string, value: number) => {
+      const em = vrm.expressionManager;
+      if (!em) return;
+      em.setValue(name, Math.max(0, Math.min(1, value)));
     };
 
     // Resize observer
@@ -330,7 +429,6 @@ export const Stage3D: React.FC<Stage3DProps> = ({
     renderer.domElement.addEventListener('contextmenu', onContextMenu);
     renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
 
-    // Animation loop driving real 169-bone rig + 12 Face Morph Targets
     let rafId = 0;
     let lastTime = performance.now();
 
@@ -343,7 +441,7 @@ export const Stage3D: React.FC<Stage3DProps> = ({
       const phys = stepPhysics(physRef.current, rig, bounce, dt);
       const t = phys.time;
 
-      // Camera framing (panX/panY move character naturally in screen space)
+      // Camera framing
       const dist = frameRef.baseDist / Math.max(0.35, cam.zoom);
       const lookX = -cam.panX * 1.1;
       const lookY = frameRef.targetY + cam.panY * 1.1;
@@ -355,79 +453,130 @@ export const Stage3D: React.FC<Stage3DProps> = ({
       modelPivot.rotation.x = orbitRef.current.pitch;
       modelPivot.position.y = phys.breath * 0.008 * bounce;
 
-      // Head, neck & chest tracking
-      if (bones.chest) {
-        bones.chest.bone.rotation.y = bones.chest.rot.y + phys.smoothedYaw * 0.14;
-        bones.chest.bone.rotation.x = bones.chest.rot.x + phys.breath * 0.025 * bounce;
-        bones.chest.bone.rotation.z = bones.chest.rot.z - phys.smoothedRoll * 0.06;
-      }
-      if (bones.neck) {
-        bones.neck.bone.rotation.y = bones.neck.rot.y + phys.smoothedYaw * 0.22;
-        bones.neck.bone.rotation.x = bones.neck.rot.x - phys.smoothedPitch * 0.16;
-        bones.neck.bone.rotation.z = bones.neck.rot.z - phys.smoothedRoll * 0.14;
-      }
-      if (bones.head) {
-        bones.head.bone.rotation.y = bones.head.rot.y + phys.smoothedYaw * 0.34;
-        bones.head.bone.rotation.x = bones.head.rot.x - phys.smoothedPitch * 0.24;
-        bones.head.bone.rotation.z = bones.head.rot.z - phys.smoothedRoll * 0.22;
-      }
-
-      // Eye bone gaze tracking
-      if (bones.eyeL) {
-        bones.eyeL.bone.rotation.y = bones.eyeL.rot.y + rig.eyeLookX * 0.18;
-        bones.eyeL.bone.rotation.x = bones.eyeL.rot.x - rig.eyeLookY * 0.14;
-      }
-      if (bones.eyeR) {
-        bones.eyeR.bone.rotation.y = bones.eyeR.rot.y + rig.eyeLookX * 0.18;
-        bones.eyeR.bone.rotation.x = bones.eyeR.rot.x - rig.eyeLookY * 0.14;
-      }
-
-      // 12 Real Face Morph Targets (Face.baked)
       const blinkL = Math.min(1, Math.max(rig.eyeBlinkLeft, phys.autoBlink));
       const blinkR = Math.min(1, Math.max(rig.eyeBlinkRight, phys.autoBlink));
       const mOpen = Math.min(1, Math.max(rig.mouthOpen, rig.surprised * 0.72));
+      const angryVal = rig.angry ?? 0;
+      const gloomVal = rig.gloom ?? 0;
 
-      setMorph('blink_L', blinkL);
-      setMorph('blink_R', blinkR);
-      setMorph('mouth_a', mOpen * (1 - rig.surprised * 0.45));
-      setMorph('mouth_o', rig.surprised * 0.75 + mOpen * 0.25);
-      setMorph('mouth_i', rig.mouthSmile * 0.35 * (1 - mOpen * 0.5));
-      setMorph('mouth_u', 0);
-      setMorph('mouth_e', mOpen * rig.mouthSmile * 0.3);
-      setMorph('smile', rig.mouthSmile);
-      setMorph('surprised', rig.surprised);
-      setMorph('angry', 0);
-      setMorph('brow_up', Math.max(rig.surprised * 0.85, rig.mouthSmile * 0.25));
-      setMorph('brow_down', 0);
+      if (activeVrm) {
+        // Native VRM humanoid tracking (VRM 0.x & 1.0 normalized bone space)
+        const vrmHead = activeVrm.humanoid?.getNormalizedBoneNode('head');
+        const vrmNeck = activeVrm.humanoid?.getNormalizedBoneNode('neck');
+        const vrmChest =
+          activeVrm.humanoid?.getNormalizedBoneNode('upperChest') ||
+          activeVrm.humanoid?.getNormalizedBoneNode('chest');
+        const vrmEyeL = activeVrm.humanoid?.getNormalizedBoneNode('leftEye');
+        const vrmEyeR = activeVrm.humanoid?.getNormalizedBoneNode('rightEye');
 
-      // Cat ears spring twitch
-      if (bones.earL) {
-        bones.earL.bone.rotation.z = bones.earL.rot.z - phys.earTwitch * 0.2 * bounce - Math.sin(t * 1.9) * 0.03 * bounce;
+        if (vrmChest) {
+          vrmChest.rotation.y = phys.smoothedYaw * 0.14;
+          vrmChest.rotation.x = phys.breath * 0.025 * bounce + gloomVal * 0.1;
+          vrmChest.rotation.z = -phys.smoothedRoll * 0.06;
+        }
+        if (vrmNeck) {
+          vrmNeck.rotation.y = phys.smoothedYaw * 0.22;
+          vrmNeck.rotation.x = -phys.smoothedPitch * 0.16 + gloomVal * 0.08;
+          vrmNeck.rotation.z = -phys.smoothedRoll * 0.14;
+        }
+        if (vrmHead) {
+          vrmHead.rotation.y = phys.smoothedYaw * 0.34;
+          vrmHead.rotation.x = -phys.smoothedPitch * 0.24 + gloomVal * 0.12;
+          vrmHead.rotation.z = -phys.smoothedRoll * 0.22;
+        }
+        if (vrmEyeL) {
+          vrmEyeL.rotation.y = rig.eyeLookX * 0.18;
+          vrmEyeL.rotation.x = -rig.eyeLookY * 0.14;
+        }
+        if (vrmEyeR) {
+          vrmEyeR.rotation.y = rig.eyeLookX * 0.18;
+          vrmEyeR.rotation.x = -rig.eyeLookY * 0.14;
+        }
+
+        // Native VRM expressionManager blendshapes
+        setVrmExpr(activeVrm, 'blinkLeft', blinkL);
+        setVrmExpr(activeVrm, 'blinkRight', blinkR);
+        setVrmExpr(activeVrm, 'aa', mOpen * (1 - rig.surprised * 0.45));
+        setVrmExpr(activeVrm, 'oh', rig.surprised * 0.72 + mOpen * 0.22);
+        setVrmExpr(activeVrm, 'ih', rig.mouthSmile * 0.3 * (1 - mOpen * 0.5));
+        setVrmExpr(activeVrm, 'ou', 0);
+        setVrmExpr(activeVrm, 'ee', mOpen * rig.mouthSmile * 0.28);
+        setVrmExpr(activeVrm, 'happy', rig.mouthSmile * (1 - angryVal) * (1 - gloomVal));
+        setVrmExpr(activeVrm, 'surprised', rig.surprised);
+        setVrmExpr(activeVrm, 'angry', angryVal);
+        setVrmExpr(activeVrm, 'sad', gloomVal);
+
+        // Drive real VRM SpringBone physics + normalized humanoid + expressions
+        activeVrm.update(dt * Math.max(0.25, bounce));
+      } else {
+        // Fallback pure GLB bone + morph driver
+        if (bones.chest) {
+          bones.chest.bone.rotation.y = bones.chest.rot.y + phys.smoothedYaw * 0.14;
+          bones.chest.bone.rotation.x = bones.chest.rot.x + phys.breath * 0.025 * bounce + gloomVal * 0.08;
+          bones.chest.bone.rotation.z = bones.chest.rot.z - phys.smoothedRoll * 0.06;
+        }
+        if (bones.neck) {
+          bones.neck.bone.rotation.y = bones.neck.rot.y + phys.smoothedYaw * 0.22;
+          bones.neck.bone.rotation.x = bones.neck.rot.x - phys.smoothedPitch * 0.16 + gloomVal * 0.08;
+          bones.neck.bone.rotation.z = bones.neck.rot.z - phys.smoothedRoll * 0.14;
+        }
+        if (bones.head) {
+          bones.head.bone.rotation.y = bones.head.rot.y + phys.smoothedYaw * 0.34;
+          bones.head.bone.rotation.x = bones.head.rot.x - phys.smoothedPitch * 0.24 + gloomVal * 0.1;
+          bones.head.bone.rotation.z = bones.head.rot.z - phys.smoothedRoll * 0.22;
+        }
+
+        if (bones.eyeL) {
+          bones.eyeL.bone.rotation.y = bones.eyeL.rot.y + rig.eyeLookX * 0.18;
+          bones.eyeL.bone.rotation.x = bones.eyeL.rot.x - rig.eyeLookY * 0.14;
+        }
+        if (bones.eyeR) {
+          bones.eyeR.bone.rotation.y = bones.eyeR.rot.y + rig.eyeLookX * 0.18;
+          bones.eyeR.bone.rotation.x = bones.eyeR.rot.x - rig.eyeLookY * 0.14;
+        }
+
+        setMorph('blink_L', blinkL);
+        setMorph('blink_R', blinkR);
+        setMorph('mouth_a', mOpen * (1 - rig.surprised * 0.45));
+        setMorph('mouth_o', rig.surprised * 0.75 + mOpen * 0.25);
+        setMorph('mouth_i', rig.mouthSmile * 0.35 * (1 - mOpen * 0.5));
+        setMorph('mouth_u', 0);
+        setMorph('mouth_e', mOpen * rig.mouthSmile * 0.3);
+        setMorph('smile', rig.mouthSmile * (1 - angryVal) * (1 - gloomVal));
+        setMorph('surprised', rig.surprised);
+        setMorph('angry', angryVal);
+        setMorph('brow_up', Math.max(rig.surprised * 0.85, rig.mouthSmile * 0.25) * (1 - angryVal));
+        setMorph('brow_down', Math.max(angryVal * 0.95, gloomVal * 0.65));
+
+        hairBones.forEach((hb, idx) => {
+          const wave = Math.sin(t * 2.1 + idx * 0.45) * 0.03 * bounce;
+          hb.bone.rotation.z = hb.rot.z + phys.hairSwayX * 0.14 + wave;
+          hb.bone.rotation.x = hb.rot.x + phys.hairBounceY * 0.08;
+        });
       }
-      if (bones.earR) {
-        bones.earR.bone.rotation.z = bones.earR.rot.z + phys.earTwitch * 0.18 * bounce + Math.sin(t * 1.9 + 0.6) * 0.03 * bounce;
-      }
 
-      // Floating champagne-gold starry tiara levitation
+      // Floating champagne-gold starry tiara levitation (both VRM & GLB)
       if (bones.tiara) {
         bones.tiara.bone.position.y = bones.tiara.pos.y + Math.sin(t * 2.4) * 0.018 * bounce;
         bones.tiara.bone.rotation.y = bones.tiara.rot.y + Math.sin(t * 0.9) * 0.16;
       }
 
-      // 4-segment articulated cat tail wave
+      // Cat ears & articulated tail fallback (only when not SpringBone-driven)
+      if (bones.earL) {
+        bones.earL.bone.rotation.z =
+          bones.earL.rot.z - phys.earTwitch * 0.2 * bounce - Math.sin(t * 1.9) * 0.03 * bounce;
+      }
+      if (bones.earR) {
+        bones.earR.bone.rotation.z =
+          bones.earR.rot.z + phys.earTwitch * 0.18 * bounce + Math.sin(t * 1.9 + 0.6) * 0.03 * bounce;
+      }
+
       const tailChain = [bones.tail1, bones.tail2, bones.tail3, bones.tail4];
       tailChain.forEach((tb, idx) => {
         if (!tb) return;
         const phase = t * 2.3 - idx * 0.55;
         tb.bone.rotation.y = tb.rot.y + Math.sin(phase) * (0.12 + idx * 0.04) * bounce - phys.smoothedYaw * 0.12;
         tb.bone.rotation.x = tb.rot.x + Math.cos(phase * 0.7) * 0.05 * bounce;
-      });
-
-      // Flowing hair secondary physics
-      hairBones.forEach((hb, idx) => {
-        const wave = Math.sin(t * 2.1 + idx * 0.45) * 0.03 * bounce;
-        hb.bone.rotation.z = hb.rot.z + phys.hairSwayX * 0.14 + wave;
-        hb.bone.rotation.x = hb.rot.x + phys.hairBounceY * 0.08;
       });
 
       renderer.render(scene, cam3d);
@@ -446,6 +595,9 @@ export const Stage3D: React.FC<Stage3DProps> = ({
       renderer.domElement.removeEventListener('pointercancel', onUp);
       renderer.domElement.removeEventListener('contextmenu', onContextMenu);
       renderer.domElement.removeEventListener('wheel', onWheel);
+      if (loadedRoot) {
+        VRMUtils.deepDispose(loadedRoot);
+      }
       renderer.dispose();
     };
   }, [rigRef, interactive, onCameraChange, modelUrl]);
@@ -466,7 +618,7 @@ export const Stage3D: React.FC<Stage3DProps> = ({
       : { background: 'transparent' };
 
   return (
-    <div className="stage-3d-wrap" style={bgStyle}>
+    <div className="stage-3d-wrap" style={bgStyle} data-vrm-format={activeFormat}>
       <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
       {loadState === 'loading' && (
         <div
@@ -481,7 +633,7 @@ export const Stage3D: React.FC<Stage3DProps> = ({
             letterSpacing: '0.06em',
           }}
         >
-          Loading 3D Model...
+          Loading 3D VRM Model...
         </div>
       )}
     </div>

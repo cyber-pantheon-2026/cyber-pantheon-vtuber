@@ -1178,3 +1178,136 @@ input {
     padding: 12px;
   }
 }
+
+/* ============================================================================
+   Cute Anime Emote Overlay (Keys 1-8, OBS Transparent Safe)
+   ============================================================================ */
+.emote-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  overflow: hidden;
+}
+
+.emote-item {
+  position: absolute;
+  filter: drop-shadow(0 3px 10px rgba(15, 23, 42, 0.35));
+}
+
+@keyframes emoteFloat {
+  0%, 100% {
+    transform: translateY(0px) scale(1) rotate(-4deg);
+  }
+  50% {
+    transform: translateY(-10px) scale(1.08) rotate(5deg);
+  }
+}
+
+@keyframes emotePulse {
+  0%, 100% {
+    transform: scale(0.95);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.14);
+    opacity: 1;
+  }
+}
+
+@keyframes emoteSweatDrop {
+  0% {
+    transform: translateY(-6px) scale(0.95);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translateY(8px) scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-6px) scale(0.95);
+    opacity: 0.85;
+  }
+}
+
+.emote-star-1 {
+  top: 20%;
+  left: 28%;
+  animation: emotePulse 1.5s ease-in-out infinite;
+}
+
+.emote-star-2 {
+  top: 24%;
+  right: 26%;
+  animation: emoteFloat 1.8s ease-in-out infinite;
+}
+
+.emote-star-3 {
+  top: 38%;
+  left: 23%;
+  animation: emotePulse 1.3s ease-in-out 0.3s infinite;
+}
+
+.emote-note-1 {
+  top: 21%;
+  right: 27%;
+  animation: emoteFloat 1.9s ease-in-out infinite;
+}
+
+.emote-heart-1 {
+  top: 22%;
+  right: 27%;
+  animation: emoteFloat 1.6s ease-in-out infinite;
+}
+
+.emote-heart-2 {
+  top: 32%;
+  left: 27%;
+  animation: emoteFloat 1.9s ease-in-out 0.35s infinite;
+}
+
+.emote-sweat {
+  top: 24%;
+  right: 30%;
+  animation: emoteSweatDrop 1.4s ease-in-out infinite;
+}
+
+.emote-bang {
+  top: 17%;
+  left: 29%;
+  animation: emotePulse 0.95s ease-in-out infinite;
+}
+
+.emote-anger-vein {
+  top: 20%;
+  right: 29%;
+  animation: emotePulse 0.75s ease-in-out infinite;
+}
+
+.emote-blush-glow {
+  position: absolute;
+  top: 34%;
+  left: 50%;
+  width: 220px;
+  height: 90px;
+  transform: translateX(-50%);
+  background: radial-gradient(ellipse at center, rgba(251, 113, 133, 0.28) 0%, rgba(251, 113, 133, 0) 72%);
+  animation: emotePulse 2s ease-in-out infinite;
+}
+
+.emote-gloom-veil {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 44%;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 10%;
+  background: linear-gradient(180deg, rgba(30, 41, 82, 0.42) 0%, rgba(30, 41, 82, 0) 100%);
+}
+
+.emote-gloom-lines {
+  animation: emoteSweatDrop 2.2s ease-in-out infinite;
+}

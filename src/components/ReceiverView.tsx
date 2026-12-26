@@ -5,6 +5,7 @@ import {
   DEFAULT_BACKGROUND,
   DEFAULT_CAMERA,
   DEFAULT_RIG,
+  ExpressionPresetId,
   FaceRigState,
   StudioMode,
 } from '../types';
@@ -13,6 +14,7 @@ import { computeDemoRig } from '../engine/tracking';
 import { Translations } from '../i18n';
 import { Stage2D } from './Stage2D';
 import { Stage3D } from './Stage3D';
+import { EmoteOverlay } from './EmoteOverlay';
 
 interface ReceiverViewProps {
   t: Translations;
@@ -33,6 +35,7 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
     mode: 'transparent',
   });
   const [camera, setCamera] = useState<CameraConfig>({ ...DEFAULT_CAMERA });
+  const [activePreset, setActivePreset] = useState<ExpressionPresetId>('neutral');
   const [connected, setConnected] = useState(false);
 
   // Make html/body strictly transparent for OBS Browser Source alpha capture
@@ -54,6 +57,7 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
         setStudioMode(packet.studioMode);
         setPhysicsBounce(packet.physicsBounce);
         setCamera(packet.camera);
+        setActivePreset(packet.rig.activePreset ?? 'neutral');
         // Keep transparent by default unless host explicitly chooses chroma/image
         setBackground(packet.background);
       },
@@ -97,6 +101,8 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
           interactive={false}
         />
       )}
+
+      <EmoteOverlay preset={activePreset} />
 
       {!connected && (
         <div className="receiver-hud" data-testid="receiver-status">

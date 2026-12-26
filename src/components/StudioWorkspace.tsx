@@ -42,6 +42,7 @@ import {
 import { generateRoomId, ObsHostBroadcaster, SyncStatus } from '../engine/obsSync';
 import { Stage2D } from './Stage2D';
 import { Stage3D } from './Stage3D';
+import { EmoteOverlay } from './EmoteOverlay';
 import { ObsModal } from './ObsModal';
 
 interface StudioWorkspaceProps {
@@ -117,6 +118,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   const combinedRigRef = useRef<FaceRigState>({ ...DEFAULT_RIG });
   const overridesRef = useRef<ExpressionOverrides>(overrides);
   overridesRef.current = overrides;
+  const activePresetRef = useRef<ExpressionPresetId>(activePreset);
+  activePresetRef.current = activePreset;
   const studioMetaRef = useRef({ studioMode, character, background, camera });
   studioMetaRef.current = { studioMode, character, background, camera };
 
@@ -219,6 +222,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
         surprised: Math.min(1, Math.max(base.surprised, ov.surprised)),
         blush: Math.min(1, Math.max(base.blush, ov.blush)),
         sparkle: Math.min(1, Math.max(base.sparkle, ov.sparkle)),
+        angry: ov.angry ?? 0,
+        gloom: ov.gloom ?? 0,
+        activePreset: activePresetRef.current,
       };
       combinedRigRef.current = merged;
 
@@ -251,7 +257,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
     }));
   }, []);
 
-  // Keyboard hotkeys 1-6
+  // Keyboard hotkeys 1-8
   useEffect(() => {
     const keyMap: Record<string, ExpressionPresetId> = {
       '1': 'neutral',
@@ -260,6 +266,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
       '4': 'surprised',
       '5': 'blush',
       '6': 'hype',
+      '7': 'gloom',
+      '8': 'angry',
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
@@ -289,6 +297,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
     { id: 'surprised', keyNum: '4', label: t.presetSurprised },
     { id: 'blush', keyNum: '5', label: t.presetBlush },
     { id: 'hype', keyNum: '6', label: t.presetHype },
+    { id: 'gloom', keyNum: '7', label: t.presetGloom },
+    { id: 'angry', keyNum: '8', label: t.presetAngry },
   ];
 
   const bgModes: { id: BackgroundMode; label: string; swatchClass: string }[] = [
@@ -691,10 +701,12 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               physicsBounce={overrides.physicsBounce}
               background={background}
               camera={camera}
-              modelUrl={customModelUrl || './assets/models/gemini_vtuber.glb'}
+              modelUrl={customModelUrl}
               onCameraChange={setCamera}
             />
           )}
+
+          <EmoteOverlay preset={activePreset} />
 
           <div className="stage-overlay-pill">
             <span className={`live-dot ${trackingSource === 'webcam' ? 'cam' : ''}`} />
