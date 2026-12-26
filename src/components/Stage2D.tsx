@@ -469,9 +469,19 @@ export const Stage2D: React.FC<Stage2DProps> = ({
           } else if (id === '20_bangs_center') {
             drawPart(layer, headDx * 1.24, headDy + breathY * 0.85, headRot + bangsAngle);
           } else if (id === '21_ear_L') {
-            drawPart(layer, headDx * 1.12, headDy + breathY * 0.82, headRot + earLAngle);
+            drawPart(
+              layer,
+              -headDx * 0.42,
+              headDy * 0.45 + breathY * 0.7,
+              hairBackAngle + headRot * 0.35 + earLAngle
+            );
           } else if (id === '22_ear_R') {
-            drawPart(layer, headDx * 1.12, headDy + breathY * 0.82, headRot + earRAngle);
+            drawPart(
+              layer,
+              -headDx * 0.42,
+              headDy * 0.45 + breathY * 0.7,
+              hairBackAngle + headRot * 0.35 + earRAngle
+            );
           } else if (id === '23_tiara_crown') {
             const floatY = Math.sin(t * 2.5) * 8.5 * bounce;
             drawPart(layer, headDx * 1.28, headDy + breathY * 0.75 + floatY, headRot * 0.7 + tiaraSway);

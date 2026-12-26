@@ -211,20 +211,20 @@
     {
       "file": "21_ear_L.png",
       "id": "21_ear_L",
-      "pivotX": 608,
+      "pivotX": 602,
       "pivotY": 175,
-      "zIndex": 130,
+      "zIndex": 16,
       "defaultVisible": true,
-      "description": "Left fluffy cat ear (viewer-right)"
+      "description": "Left fluffy cat ear (viewer-right, tucked cleanly behind back hair)"
     },
     {
       "file": "22_ear_R.png",
       "id": "22_ear_R",
-      "pivotX": 416,
+      "pivotX": 420,
       "pivotY": 175,
-      "zIndex": 131,
+      "zIndex": 15,
       "defaultVisible": true,
-      "description": "Right fluffy cat ear (viewer-left)"
+      "description": "Right fluffy cat ear (viewer-left, tucked cleanly behind back hair)"
     },
     {
       "file": "23_tiara_crown.png",
