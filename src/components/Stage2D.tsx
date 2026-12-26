@@ -318,6 +318,9 @@ export const Stage2D: React.FC<Stage2DProps> = ({
       eyeY: { val: 0, vel: 0 },
     };
 
+    // Hysteresis state for crisp Hard-Cut blinking (prevents WebCam half-blink alpha ghosting)
+    const eyeClosedState = { L: false, R: false };
+
     const render = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
@@ -434,6 +437,15 @@ export const Stage2D: React.FC<Stage2DProps> = ({
 
         const blinkL = Math.min(1, Math.max(rig.eyeBlinkLeft, phys.autoBlink));
         const blinkR = Math.min(1, Math.max(rig.eyeBlinkRight, phys.autoBlink));
+        // Hysteresis Hard-Cut: close when blink > 0.58 (open < 0.42), reopen when blink < 0.48 (open > 0.52)
+        if (!eyeClosedState.L && blinkL > 0.58) eyeClosedState.L = true;
+        else if (eyeClosedState.L && blinkL < 0.48) eyeClosedState.L = false;
+
+        if (!eyeClosedState.R && blinkR > 0.58) eyeClosedState.R = true;
+        else if (eyeClosedState.R && blinkR < 0.48) eyeClosedState.R = false;
+
+        const isClosedL = eyeClosedState.L;
+        const isClosedR = eyeClosedState.R;
         const mouthOpen = Math.min(1, Math.max(rig.mouthOpen, rig.surprised * 0.72));
 
         // Active mouth ID (v2 IDs: 22..25)
@@ -685,27 +697,29 @@ export const Stage2D: React.FC<Stage2DProps> = ({
             drawInBone(layer, 0, 0, 0, 1, 1, rig.blush);
           } else if (id === '12_eye_white_L' || id === '13_eye_white_R') {
             const isLeft = id === '12_eye_white_L';
+            const isClosed = isLeft ? isClosedL : isClosedR;
             const blink = isLeft ? blinkL : blinkR;
-            const eyeAlpha = blink >= 0.55 ? 0 : Math.max(0, 1 - blink / 0.55);
-            const openY = Math.max(0.04, 1 - blink * 1.15);
-            drawInBone(
-              layer,
-              yaw * 2.4 + (isLeft ? EYE_OUT_DX : -EYE_OUT_DX),
-              EYE_DOWN_DY,
-              0,
-              EYE_SCALE_X,
-              openY * EYE_SCALE_Y,
-              eyeAlpha
-            );
+            if (!isClosed) {
+              const openY = Math.max(0.75, 1 - blink * 0.35);
+              drawInBone(
+                layer,
+                yaw * 2.4 + (isLeft ? EYE_OUT_DX : -EYE_OUT_DX),
+                EYE_DOWN_DY,
+                0,
+                EYE_SCALE_X,
+                openY * EYE_SCALE_Y,
+                1
+              );
+            }
           } else if (id === '14_pupil_L' || id === '15_pupil_R') {
             const isLeft = id === '14_pupil_L';
+            const isClosed = isLeft ? isClosedL : isClosedR;
             const blink = isLeft ? blinkL : blinkR;
-            const pupilAlpha = blink >= 0.55 ? 0 : Math.max(0, 1 - blink / 0.55);
-            const openY = Math.max(0.04, 1 - blink * 1.15);
+            const openY = Math.max(0.75, 1 - blink * 0.35);
             const sclera = layer.clipTo ? layerMap.get(layer.clipTo) : undefined;
             const eyeShiftX = isLeft ? EYE_OUT_DX : -EYE_OUT_DX;
 
-            if (pupilAlpha > 0.005 && eyeCtx && sclera) {
+            if (!isClosed && eyeCtx && sclera) {
               // Pixel-accurate sclera clipping in local offscreen buffer: pupil NEVER escapes sclera!
               const halfW = eyeBuf.width / 2;
               const halfH = eyeBuf.height / 2;
@@ -730,13 +744,13 @@ export const Stage2D: React.FC<Stage2DProps> = ({
               eyeCtx.restore();
 
               ctx.save();
-              ctx.globalAlpha = pupilAlpha;
+              ctx.globalAlpha = 1;
               applyBoneTransform(layer.bone || 'head');
               ctx.translate(cx + yaw * 2.4 + eyeShiftX, cy + EYE_DOWN_DY);
               ctx.scale(EYE_SCALE_X, EYE_SCALE_Y);
               ctx.drawImage(eyeBuf, -halfW, -halfH);
               ctx.restore();
-            } else if (pupilAlpha > 0.005) {
+            } else if (!isClosed) {
               drawInBone(
                 layer,
                 yaw * 2.4 + eyeShiftX + gazeX * 7.5,
@@ -744,29 +758,28 @@ export const Stage2D: React.FC<Stage2DProps> = ({
                 0,
                 EYE_SCALE_X,
                 openY * EYE_SCALE_Y,
-                pupilAlpha
+                1
               );
             }
           } else if (id === '16_eyelid_L' || id === '17_eyelid_R') {
             const isLeft = id === '16_eyelid_L';
+            const isClosed = isLeft ? isClosedL : isClosedR;
             const blink = isLeft ? blinkL : blinkR;
-            const openLidAlpha = blink >= 0.55 ? 0 : Math.max(0, 1 - blink / 0.55);
-            if (openLidAlpha > 0.005) {
+            if (!isClosed) {
               drawInBone(
                 layer,
                 yaw * 2.6 + (isLeft ? EYE_OUT_DX : -EYE_OUT_DX),
-                EYE_DOWN_DY + blink * 9,
-                (isLeft ? 1 : -1) * rig.mouthSmile * 0.04 * blink,
+                EYE_DOWN_DY + blink * 4.5,
+                0,
                 EYE_SCALE_X,
-                Math.max(0.45, 1 - blink * 0.4) * EYE_SCALE_Y,
-                openLidAlpha
+                Math.max(0.82, 1 - blink * 0.25) * EYE_SCALE_Y,
+                1
               );
             }
           } else if (id === '18_closed_eye_L' || id === '19_closed_eye_R') {
             const isLeft = id === '18_closed_eye_L';
-            const blink = isLeft ? blinkL : blinkR;
-            const closedAlpha = blink <= 0.35 ? 0 : Math.min(1, (blink - 0.35) / 0.22);
-            if (closedAlpha > 0.005) {
+            const isClosed = isLeft ? isClosedL : isClosedR;
+            if (isClosed) {
               drawInBone(
                 layer,
                 yaw * 2.6 + (isLeft ? EYE_OUT_DX : -EYE_OUT_DX),
@@ -774,7 +787,7 @@ export const Stage2D: React.FC<Stage2DProps> = ({
                 (isLeft ? -0.025 : 0.025) * rig.mouthSmile,
                 EYE_SCALE_X,
                 EYE_SCALE_Y,
-                closedAlpha
+                1
               );
             }
           } else if (id === '20_brow_L') {
