@@ -599,6 +599,13 @@ export const Stage2D: React.FC<Stage2DProps> = ({
 
         const layerMap = layerMapRef.current;
 
+        // Precision facial calibration to match concept art eye spacing, height, scale & tucked neck
+        const EYE_OUT_DX = 8;
+        const EYE_DOWN_DY = 5;
+        const BROW_DOWN_DY = 3;
+        const EYE_SCALE_X = 1.12;
+        const EYE_SCALE_Y = 1.08;
+
         for (const layer of layers) {
           const id = layer.id;
 
@@ -677,15 +684,26 @@ export const Stage2D: React.FC<Stage2DProps> = ({
           } else if (id === '11_blush') {
             drawInBone(layer, 0, 0, 0, 1, 1, rig.blush);
           } else if (id === '12_eye_white_L' || id === '13_eye_white_R') {
-            const blink = id === '12_eye_white_L' ? blinkL : blinkR;
+            const isLeft = id === '12_eye_white_L';
+            const blink = isLeft ? blinkL : blinkR;
             const eyeAlpha = blink >= 0.55 ? 0 : Math.max(0, 1 - blink / 0.55);
             const openY = Math.max(0.04, 1 - blink * 1.15);
-            drawInBone(layer, yaw * 2.4, 0, 0, 1, openY, eyeAlpha);
+            drawInBone(
+              layer,
+              yaw * 2.4 + (isLeft ? EYE_OUT_DX : -EYE_OUT_DX),
+              EYE_DOWN_DY,
+              0,
+              EYE_SCALE_X,
+              openY * EYE_SCALE_Y,
+              eyeAlpha
+            );
           } else if (id === '14_pupil_L' || id === '15_pupil_R') {
-            const blink = id === '14_pupil_L' ? blinkL : blinkR;
+            const isLeft = id === '14_pupil_L';
+            const blink = isLeft ? blinkL : blinkR;
             const pupilAlpha = blink >= 0.55 ? 0 : Math.max(0, 1 - blink / 0.55);
             const openY = Math.max(0.04, 1 - blink * 1.15);
             const sclera = layer.clipTo ? layerMap.get(layer.clipTo) : undefined;
+            const eyeShiftX = isLeft ? EYE_OUT_DX : -EYE_OUT_DX;
 
             if (pupilAlpha > 0.005 && eyeCtx && sclera) {
               // Pixel-accurate sclera clipping in local offscreen buffer: pupil NEVER escapes sclera!
@@ -714,10 +732,20 @@ export const Stage2D: React.FC<Stage2DProps> = ({
               ctx.save();
               ctx.globalAlpha = pupilAlpha;
               applyBoneTransform(layer.bone || 'head');
-              ctx.drawImage(eyeBuf, cx - halfW + yaw * 2.4, cy - halfH);
+              ctx.translate(cx + yaw * 2.4 + eyeShiftX, cy + EYE_DOWN_DY);
+              ctx.scale(EYE_SCALE_X, EYE_SCALE_Y);
+              ctx.drawImage(eyeBuf, -halfW, -halfH);
               ctx.restore();
             } else if (pupilAlpha > 0.005) {
-              drawInBone(layer, yaw * 2.4 + gazeX * 7.5, -gazeY * 5.5, 0, 1, openY, pupilAlpha);
+              drawInBone(
+                layer,
+                yaw * 2.4 + eyeShiftX + gazeX * 7.5,
+                EYE_DOWN_DY - gazeY * 5.5,
+                0,
+                EYE_SCALE_X,
+                openY * EYE_SCALE_Y,
+                pupilAlpha
+              );
             }
           } else if (id === '16_eyelid_L' || id === '17_eyelid_R') {
             const isLeft = id === '16_eyelid_L';
@@ -726,11 +754,11 @@ export const Stage2D: React.FC<Stage2DProps> = ({
             if (openLidAlpha > 0.005) {
               drawInBone(
                 layer,
-                yaw * 2.6,
-                blink * 9,
+                yaw * 2.6 + (isLeft ? EYE_OUT_DX : -EYE_OUT_DX),
+                EYE_DOWN_DY + blink * 9,
                 (isLeft ? 1 : -1) * rig.mouthSmile * 0.04 * blink,
-                1,
-                Math.max(0.45, 1 - blink * 0.4),
+                EYE_SCALE_X,
+                Math.max(0.45, 1 - blink * 0.4) * EYE_SCALE_Y,
                 openLidAlpha
               );
             }
@@ -741,20 +769,20 @@ export const Stage2D: React.FC<Stage2DProps> = ({
             if (closedAlpha > 0.005) {
               drawInBone(
                 layer,
-                yaw * 2.6,
-                0,
+                yaw * 2.6 + (isLeft ? EYE_OUT_DX : -EYE_OUT_DX),
+                EYE_DOWN_DY,
                 (isLeft ? -0.025 : 0.025) * rig.mouthSmile,
-                1,
-                1,
+                EYE_SCALE_X,
+                EYE_SCALE_Y,
                 closedAlpha
               );
             }
           } else if (id === '20_brow_L') {
-            const browDy = -rig.surprised * 9 - rig.mouthSmile * 3.5 + blinkL * 2.5;
-            drawInBone(layer, yaw * 2.8, browDy, -rig.surprised * 0.06);
+            const browDy = BROW_DOWN_DY - rig.surprised * 9 - rig.mouthSmile * 3.5 + blinkL * 2.5;
+            drawInBone(layer, yaw * 2.8 + EYE_OUT_DX, browDy, -rig.surprised * 0.06, EYE_SCALE_X, 1.04);
           } else if (id === '21_brow_R') {
-            const browDy = -rig.surprised * 9 - rig.mouthSmile * 3.5 + blinkR * 2.5;
-            drawInBone(layer, yaw * 2.8, browDy, rig.surprised * 0.06);
+            const browDy = BROW_DOWN_DY - rig.surprised * 9 - rig.mouthSmile * 3.5 + blinkR * 2.5;
+            drawInBone(layer, yaw * 2.8 - EYE_OUT_DX, browDy, rig.surprised * 0.06, EYE_SCALE_X, 1.04);
           } else if (
             id === '22_mouth_closed' ||
             id === '23_mouth_open_small' ||
