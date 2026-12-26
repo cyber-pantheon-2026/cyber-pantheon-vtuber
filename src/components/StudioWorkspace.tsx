@@ -706,7 +706,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             />
           )}
 
-          <EmoteOverlay preset={activePreset} />
+          <EmoteOverlay preset={activePreset} camera={camera} />
 
           <div className="stage-overlay-pill">
             <span className={`live-dot ${trackingSource === 'webcam' ? 'cam' : ''}`} />

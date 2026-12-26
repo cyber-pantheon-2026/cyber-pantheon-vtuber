@@ -1,15 +1,25 @@
 import React from 'react';
-import { ExpressionPresetId } from '../types';
+import { CameraConfig, ExpressionPresetId } from '../types';
 
 interface EmoteOverlayProps {
   preset: ExpressionPresetId;
+  camera?: CameraConfig;
 }
 
-export const EmoteOverlay: React.FC<EmoteOverlayProps> = ({ preset }) => {
+export const EmoteOverlay: React.FC<EmoteOverlayProps> = ({ preset, camera }) => {
   if (preset === 'neutral') return null;
+
+  const panX = camera?.panX ?? 0;
+  const panY = camera?.panY ?? 0;
+  const zoom = camera?.zoom ?? 1;
+  const clampedScale = Math.max(0.55, Math.min(1.65, zoom));
+  const anchorStyle: React.CSSProperties = {
+    transform: `translate(calc(-50% + ${panX * 100}%), calc(-50% + ${panY * 100}%)) scale(${clampedScale})`,
+  };
 
   return (
     <div className={`emote-overlay emote-${preset}`} data-testid="emote-overlay" aria-hidden="true">
+      <div className="emote-anchor" style={anchorStyle}>
       {preset === 'smile' && (
         <>
           <svg className="emote-item emote-star-1" viewBox="0 0 48 48" width="34" height="34">
@@ -160,6 +170,7 @@ export const EmoteOverlay: React.FC<EmoteOverlayProps> = ({ preset }) => {
           />
         </svg>
       )}
+      </div>
     </div>
   );
 };

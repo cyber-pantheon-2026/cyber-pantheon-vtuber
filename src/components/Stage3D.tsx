@@ -493,15 +493,24 @@ export const Stage3D: React.FC<Stage3DProps> = ({
           vrmEyeR.rotation.x = -rig.eyeLookY * 0.14;
         }
 
-        // Native VRM expressionManager blendshapes
-        setVrmExpr(activeVrm, 'blinkLeft', blinkL);
-        setVrmExpr(activeVrm, 'blinkRight', blinkR);
+        // Native VRM expressionManager blendshapes (strictly prevent happy + blink double-stacking!)
+        const isWink = Math.abs(blinkL - blinkR) > 0.35;
+        const rawHappy = rig.mouthSmile * (1 - angryVal) * (1 - gloomVal);
+        // Wink uses single-eye blink + smiling mouth (ih/ee/aa) with happy=0 so eyelids never sink inward
+        const safeHappy = isWink ? 0 : rawHappy;
+        // When happy > 0.25, happy already closes/curves eyelids -> attenuate blinkL/blinkR to 0
+        const blinkAtten = safeHappy > 0.25 ? 0 : safeHappy > 0.1 ? 1 - (safeHappy - 0.1) / 0.15 : 1;
+        const safeBlinkL = isWink ? blinkL : blinkL * blinkAtten;
+        const safeBlinkR = isWink ? blinkR : blinkR * blinkAtten;
+
+        setVrmExpr(activeVrm, 'blinkLeft', safeBlinkL);
+        setVrmExpr(activeVrm, 'blinkRight', safeBlinkR);
         setVrmExpr(activeVrm, 'aa', mOpen * (1 - rig.surprised * 0.45));
         setVrmExpr(activeVrm, 'oh', rig.surprised * 0.72 + mOpen * 0.22);
-        setVrmExpr(activeVrm, 'ih', rig.mouthSmile * 0.3 * (1 - mOpen * 0.5));
+        setVrmExpr(activeVrm, 'ih', isWink ? Math.max(0.45, rig.mouthSmile * 0.55) : rig.mouthSmile * 0.3 * (1 - mOpen * 0.5));
         setVrmExpr(activeVrm, 'ou', 0);
-        setVrmExpr(activeVrm, 'ee', mOpen * rig.mouthSmile * 0.28);
-        setVrmExpr(activeVrm, 'happy', rig.mouthSmile * (1 - angryVal) * (1 - gloomVal));
+        setVrmExpr(activeVrm, 'ee', isWink ? rig.mouthSmile * 0.35 : mOpen * rig.mouthSmile * 0.28);
+        setVrmExpr(activeVrm, 'happy', safeHappy);
         setVrmExpr(activeVrm, 'surprised', rig.surprised);
         setVrmExpr(activeVrm, 'angry', angryVal);
         setVrmExpr(activeVrm, 'sad', gloomVal);

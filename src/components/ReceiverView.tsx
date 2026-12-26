@@ -102,7 +102,7 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
         />
       )}
 
-      <EmoteOverlay preset={activePreset} />
+      <EmoteOverlay preset={activePreset} camera={camera} />
 
       {!connected && (
         <div className="receiver-hud" data-testid="receiver-status">

@@ -395,52 +395,94 @@ export const Stage2D: React.FC<Stage2DProps> = ({
             drawPart(layer, headDx, headDy + breathY * 0.8, headRot, 1 - Math.abs(yaw) * 0.028, 1);
           } else if (id === '05_blush') {
             drawPart(layer, headDx * 1.08, headDy + breathY * 0.8, headRot, 1, 1, rig.blush);
-          } else if (id === '06_eye_white_L') {
-            const openY = Math.max(0.06, 1 - blinkL * 0.94);
-            drawPart(layer, headDx * 1.12, headDy + breathY * 0.8, headRot, 1, openY);
-          } else if (id === '07_eye_white_R') {
-            const openY = Math.max(0.06, 1 - blinkR * 0.94);
-            drawPart(layer, headDx * 1.12, headDy + breathY * 0.8, headRot, 1, openY);
-          } else if (id === '08_pupil_L') {
-            const openY = Math.max(0.02, 1 - blinkL * 0.96);
-            drawPart(
-              layer,
-              headDx * 1.16 + gazeX * 8.5,
-              headDy + breathY * 0.8 - gazeY * 6.5,
-              headRot,
-              1,
-              openY,
-              1 - blinkL * 0.92
-            );
-          } else if (id === '09_pupil_R') {
-            const openY = Math.max(0.02, 1 - blinkR * 0.96);
-            drawPart(
-              layer,
-              headDx * 1.16 + gazeX * 8.5,
-              headDy + breathY * 0.8 - gazeY * 6.5,
-              headRot,
-              1,
-              openY,
-              1 - blinkR * 0.92
-            );
-          } else if (id === '10_eyelid_L') {
-            drawPart(
-              layer,
-              headDx * 1.14,
-              headDy + breathY * 0.8 + blinkL * 18,
-              headRot + rig.mouthSmile * 0.04 * blinkL,
-              1,
-              1 + blinkL * 0.25
-            );
-          } else if (id === '11_eyelid_R') {
-            drawPart(
-              layer,
-              headDx * 1.14,
-              headDy + breathY * 0.8 + blinkR * 18,
-              headRot - rig.mouthSmile * 0.04 * blinkR,
-              1,
-              1 + blinkR * 0.25
-            );
+          } else if (id === '06_eye_white_L' || id === '07_eye_white_R') {
+            const blink = id === '06_eye_white_L' ? blinkL : blinkR;
+            const eyeAlpha = blink >= 0.65 ? 0 : Math.max(0, 1 - blink / 0.65);
+            const openY = Math.max(0.02, 1 - blink * 1.15);
+            drawPart(layer, headDx * 1.12, headDy + breathY * 0.8, headRot, 1, openY, eyeAlpha);
+          } else if (id === '08_pupil_L' || id === '09_pupil_R') {
+            const blink = id === '08_pupil_L' ? blinkL : blinkR;
+            const pupilAlpha = blink >= 0.65 ? 0 : Math.max(0, 1 - blink / 0.65);
+            const openY = Math.max(0.02, 1 - blink * 1.2);
+            if (pupilAlpha > 0.005) {
+              // Clip pupil tightly inside the squashing eye aperture so it never peeks under the eyelid
+              const clipCx = layer.pivotX + headDx * 1.12;
+              const clipCy = layer.pivotY + headDy + breathY * 0.8;
+              ctx.save();
+              ctx.translate(clipCx, clipCy);
+              ctx.rotate(headRot);
+              ctx.beginPath();
+              ctx.ellipse(0, 0, 34, Math.max(1.5, 24 * openY), 0, 0, Math.PI * 2);
+              ctx.clip();
+              ctx.rotate(-headRot);
+              ctx.translate(-clipCx, -clipCy);
+              drawPart(
+                layer,
+                headDx * 1.16 + gazeX * 8.5,
+                headDy + breathY * 0.8 - gazeY * 6.5,
+                headRot,
+                1,
+                openY,
+                pupilAlpha
+              );
+              ctx.restore();
+            }
+          } else if (id === '10_eyelid_L' || id === '11_eyelid_R') {
+            const isLeft = id === '10_eyelid_L';
+            const blink = isLeft ? blinkL : blinkR;
+            // Fade out the open-eye lash texture as the eye closes so no baked iris edge peeks through
+            const openLidAlpha = blink >= 0.65 ? 0 : Math.max(0, 1 - blink / 0.62);
+            if (openLidAlpha > 0.005) {
+              drawPart(
+                layer,
+                headDx * 1.14,
+                headDy + breathY * 0.8 + blink * 14,
+                headRot + (isLeft ? 1 : -1) * rig.mouthSmile * 0.04 * blink,
+                1,
+                Math.max(0.4, 1 - blink * 0.45),
+                openLidAlpha
+              );
+            }
+            // Cross-fade in clean skin-tone eyelid cover + crisp anime curved closed eyelash line
+            if (blink > 0.25) {
+              const closedAlpha = Math.min(1, (blink - 0.25) / 0.35);
+              const eyeCx = layer.pivotX + headDx * 1.14;
+              const eyeCy = layer.pivotY + 14 + headDy + breathY * 0.8;
+              ctx.save();
+              ctx.globalAlpha = closedAlpha;
+              ctx.translate(eyeCx, eyeCy);
+              ctx.rotate(headRot + (isLeft ? -0.04 : 0.04));
+
+              // Soft skin-tone eyelid cover matching 04_neck_head_base cheek/eye socket tone
+              ctx.fillStyle = '#FFE9E0';
+              ctx.beginPath();
+              ctx.ellipse(0, 0, 32, 22, 0, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Crisp anime closed eyelash arc (happy upward wink curve when smiling, gentle curve when neutral)
+              const smileCurve = rig.mouthSmile > 0.35 ? -11 : 6;
+              ctx.strokeStyle = '#3B2340';
+              ctx.lineWidth = 4.6;
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(-24, smileCurve < 0 ? 4 : -2);
+              ctx.quadraticCurveTo(0, smileCurve, 24, smileCurve < 0 ? 4 : -2);
+              ctx.stroke();
+
+              // Subtle outer wing lash flick
+              ctx.lineWidth = 3.2;
+              ctx.beginPath();
+              if (isLeft) {
+                ctx.moveTo(20, smileCurve < 0 ? 3 : -2);
+                ctx.lineTo(28, smileCurve < 0 ? -2 : -6);
+              } else {
+                ctx.moveTo(-20, smileCurve < 0 ? 3 : -2);
+                ctx.lineTo(-28, smileCurve < 0 ? -2 : -6);
+              }
+              ctx.stroke();
+
+              ctx.restore();
+            }
           } else if (id === '12_brow_L') {
             const browDy = -rig.surprised * 10 - rig.mouthSmile * 4 + blinkL * 3;
             drawPart(layer, headDx * 1.15, headDy + breathY * 0.8 + browDy, headRot - rig.surprised * 0.06);
