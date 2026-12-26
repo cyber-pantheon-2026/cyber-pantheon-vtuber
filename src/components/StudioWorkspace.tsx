@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Box,
+  Bug,
   Camera,
+  ChevronDown,
   Download,
   Image as ImageIcon,
   Layers,
@@ -20,8 +22,10 @@ import {
   BackgroundMode,
   CameraConfig,
   CharacterId,
+  DebugConfig,
   DEFAULT_BACKGROUND,
   DEFAULT_CAMERA,
+  DEFAULT_DEBUG,
   DEFAULT_OVERRIDES,
   DEFAULT_RIG,
   EXPRESSION_PRESETS,
@@ -29,6 +33,7 @@ import {
   ExpressionPresetId,
   FaceRigState,
   Locale,
+  ShadingMode,
   StudioMode,
   TrackingSource,
 } from '../types';
@@ -78,6 +83,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   const [activePreset, setActivePreset] = useState<ExpressionPresetId>('neutral');
   const [background, setBackground] = useState<BackgroundConfig>({ ...DEFAULT_BACKGROUND });
   const [camera, setCamera] = useState<CameraConfig>({ ...DEFAULT_CAMERA });
+  const [debug, setDebug] = useState<DebugConfig>({ ...DEFAULT_DEBUG });
+  const [debugOpen, setDebugOpen] = useState(false);
 
   const [roomId, setRoomId] = useState<string>(() => generateRoomId());
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('local');
@@ -510,13 +517,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           type="button"
           className="preset-btn"
           data-testid="cam-preset-full"
-          onClick={() =>
-            setCamera(
-              studioMode === '2d'
-                ? { zoom: 1.0, panX: 0, panY: 0 }
-                : { zoom: 0.42, panX: 0, panY: -0.44 }
-            )
-          }
+          onClick={() => setCamera({ zoom: 1.0, panX: 0, panY: 0 })}
         >
           <span>{t.cameraPresetFull}</span>
         </button>
@@ -524,13 +525,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           type="button"
           className="preset-btn"
           data-testid="cam-preset-upper"
-          onClick={() =>
-            setCamera(
-              studioMode === '2d'
-                ? { zoom: 1.95, panX: 0, panY: 0.48 }
-                : { zoom: 1.0, panX: 0, panY: 0 }
-            )
-          }
+          onClick={() => setCamera({ zoom: 1.95, panX: 0, panY: 0.48 })}
         >
           <span>{t.cameraPresetUpper}</span>
         </button>
@@ -723,6 +718,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               physicsBounce={overrides.physicsBounce}
               background={background}
               camera={camera}
+              debug={debug}
               onCameraChange={setCamera}
             />
           ) : (
@@ -731,6 +727,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               physicsBounce={overrides.physicsBounce}
               background={background}
               camera={camera}
+              debug={debug}
               modelUrl={customModelUrl}
               onCameraChange={setCamera}
             />
@@ -751,6 +748,95 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           {renderBackgroundControls()}
           <div className="panel-divider" />
           {renderCameraControls()}
+          <div className="panel-divider" />
+          {/* Collapsible 2D & 3D Debug Inspector */}
+          <div className="panel-section">
+            <button
+              type="button"
+              className="panel-title-row"
+              data-testid="debug-panel-toggle"
+              onClick={() => setDebugOpen((o) => !o)}
+              style={{
+                width: '100%',
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                cursor: 'pointer',
+                color: 'inherit',
+              }}
+            >
+              <div className="panel-title">
+                <Bug size={14} />
+                <span>
+                  {locale === 'en'
+                    ? 'Debug Inspector'
+                    : locale === 'ja'
+                    ? 'デバッグインスペクター'
+                    : '除錯檢視面板 (Debug)'}
+                </span>
+              </div>
+              <ChevronDown
+                size={14}
+                style={{
+                  transform: debugOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                  transition: 'transform 0.18s ease',
+                }}
+              />
+            </button>
+
+            {debugOpen && (
+              <div style={{ marginTop: '0.65rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                <div className="preset-grid">
+                  <button
+                    type="button"
+                    data-testid="debug-wireframe-btn"
+                    className={`preset-btn ${debug.showWireframe ? 'active' : ''}`}
+                    onClick={() => setDebug((d) => ({ ...d, showWireframe: !d.showWireframe }))}
+                  >
+                    <span>{locale === 'en' ? 'Wireframe' : locale === 'ja' ? 'ワイヤーフレーム' : '線框模式'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="debug-rigging-btn"
+                    className={`preset-btn ${debug.showRigging ? 'active' : ''}`}
+                    onClick={() => setDebug((d) => ({ ...d, showRigging: !d.showRigging }))}
+                  >
+                    <span>{locale === 'en' ? 'Rig / Bones' : locale === 'ja' ? 'ボーン表示' : '骨骼可視化'}</span>
+                  </button>
+                </div>
+
+                <div className="preset-grid">
+                  {(['lit', 'unlit', 'normal', 'wireframe'] as ShadingMode[]).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      data-testid={`debug-shading-${m}`}
+                      className={`preset-btn ${debug.shadingMode === m ? 'active' : ''}`}
+                      onClick={() => setDebug((d) => ({ ...d, shadingMode: m }))}
+                    >
+                      <span>{m.toUpperCase()}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="debug-texinfo-btn"
+                  className={`preset-btn ${debug.showTextureInfo ? 'active' : ''}`}
+                  style={{ width: '100%', justifyContent: 'center' }}
+                  onClick={() => setDebug((d) => ({ ...d, showTextureInfo: !d.showTextureInfo }))}
+                >
+                  <span>
+                    {locale === 'en'
+                      ? 'Mesh & Texture HUD'
+                      : locale === 'ja'
+                      ? 'メッシュ・テクスチャ情報'
+                      : '顯示網格與貼圖資訊 HUD'}
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
           <div className="panel-divider" />
           <div className="panel-section">
             <div className="panel-title-row">

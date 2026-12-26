@@ -1,12 +1,15 @@
 import React, { useEffect, useRef } from 'react';
-import { BackgroundConfig, CameraConfig, FaceRigState } from '../types';
+import { BackgroundConfig, CameraConfig, DebugConfig, DEFAULT_DEBUG, FaceRigState } from '../types';
 import { createPhysicsState, stepPhysics } from '../engine/physics';
+
+const ASSET_VER = '2.3';
 
 interface Stage2DProps {
   rigRef: React.MutableRefObject<FaceRigState>;
   physicsBounce: number;
   background: BackgroundConfig;
   camera: CameraConfig;
+  debug?: DebugConfig;
   onCameraChange?: (next: CameraConfig) => void;
   interactive?: boolean;
 }
@@ -155,6 +158,7 @@ export const Stage2D: React.FC<Stage2DProps> = ({
   physicsBounce,
   background,
   camera,
+  debug = DEFAULT_DEBUG,
   onCameraChange,
   interactive = true,
 }) => {
@@ -165,15 +169,15 @@ export const Stage2D: React.FC<Stage2DProps> = ({
   const rigBonesRef = useRef<Record<string, RigBoneDef>>({});
   const canvasDimRef = useRef({ width: 1024, height: 1792 });
   const physRef = useRef(createPhysicsState());
-  const propsRef = useRef({ physicsBounce, background, camera });
-  propsRef.current = { physicsBounce, background, camera };
+  const propsRef = useRef({ physicsBounce, background, camera, debug });
+  propsRef.current = { physicsBounce, background, camera, debug };
 
-  // Load 31-layer Live2D v2 RGBA manifest & PNGs
+  // Load 31-layer Live2D v2 RGBA manifest & PNGs (cache-busted via ?v=ASSET_VER)
   useEffect(() => {
     let cancelled = false;
     const baseDir = './assets/live2d/gemini';
 
-    fetch(`${baseDir}/layers.json`)
+    fetch(`${baseDir}/layers.json?v=${ASSET_VER}`, { cache: 'no-cache' })
       .then((res) => res.json())
       .then((manifest: LayersManifest) => {
         if (cancelled) return;
@@ -189,7 +193,7 @@ export const Stage2D: React.FC<Stage2DProps> = ({
                 const img = new Image();
                 img.onload = () => resolve({ ...spec, img });
                 img.onerror = () => resolve(null);
-                img.src = `${baseDir}/${spec.file}`;
+                img.src = `${baseDir}/${spec.file}?v=${ASSET_VER}`;
               })
           )
         );
@@ -333,7 +337,7 @@ export const Stage2D: React.FC<Stage2DProps> = ({
         canvas.height = ch;
       }
 
-      const { physicsBounce: bounce, background: bg, camera: cam } = propsRef.current;
+      const { physicsBounce: bounce, background: bg, camera: cam, debug: dbg } = propsRef.current;
       const rig = rigRef.current;
       const phys = stepPhysics(physRef.current, rig, bounce, dt);
 
@@ -843,7 +847,104 @@ export const Stage2D: React.FC<Stage2DProps> = ({
           );
         }
 
+        // Debug Overlays (Wireframe Bounds/Mesh, Hierarchical Rigging Bones, Texture Info HUD)
+        if (dbg.showWireframe || dbg.shadingMode === 'wireframe') {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+          ctx.lineWidth = 2;
+          for (const layer of layers) {
+            if (!layer.bounds) continue;
+            ctx.save();
+            applyBoneTransform(layer.bone || layer.parent);
+            const b = layer.bounds;
+            ctx.strokeRect(b.x, b.y, b.w, b.h);
+            const cols = Math.max(1, layer.meshHint?.cols ?? 2);
+            const rows = Math.max(1, layer.meshHint?.rows ?? 2);
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+            ctx.lineWidth = 1;
+            for (let c = 1; c < cols; c++) {
+              const x = b.x + (b.w * c) / cols;
+              ctx.beginPath();
+              ctx.moveTo(x, b.y);
+              ctx.lineTo(x, b.y + b.h);
+              ctx.stroke();
+            }
+            for (let r = 1; r < rows; r++) {
+              const y = b.y + (b.h * r) / rows;
+              ctx.beginPath();
+              ctx.moveTo(b.x, y);
+              ctx.lineTo(b.x + b.w, y);
+              ctx.stroke();
+            }
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+            ctx.lineWidth = 2;
+            ctx.restore();
+          }
+          ctx.restore();
+        }
+
+        if (dbg.showRigging) {
+          ctx.save();
+          const boneNames = Object.keys(rigBones);
+          const worldPts = new Map<string, DOMPoint>();
+          for (const name of boneNames) {
+            const def = rigBones[name];
+            worldPts.set(name, getBoneWorldMatrix(name).transformPoint(new DOMPoint(def.pivotX, def.pivotY)));
+          }
+          // Bone parent-child links
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.9)';
+          ctx.lineWidth = 3;
+          for (const name of boneNames) {
+            const def = rigBones[name];
+            if (!def.parent) continue;
+            const p0 = worldPts.get(def.parent);
+            const p1 = worldPts.get(name);
+            if (!p0 || !p1) continue;
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+          }
+          // Joint pivot circles & labels
+          ctx.font = 'bold 18px monospace';
+          for (const name of boneNames) {
+            const pt = worldPts.get(name);
+            if (!pt) continue;
+            ctx.fillStyle = '#fde68a';
+            ctx.strokeStyle = '#1e1b4b';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(name, pt.x + 11, pt.y + 5);
+          }
+          ctx.restore();
+        }
+
         ctx.restore();
+
+        if (dbg.showTextureInfo) {
+          ctx.save();
+          const pad = 12 * dpr;
+          const lines = [
+            `2D Live2D v2 Rig · ${srcW}×${srcH} (v${ASSET_VER})`,
+            `Layers: ${layers.length} RGBA PNGs · Bones: ${Object.keys(rigBones).length}`,
+            `Shading: ${dbg.shadingMode.toUpperCase()} · Wireframe: ${dbg.showWireframe ? 'ON' : 'OFF'} · Rig: ${dbg.showRigging ? 'ON' : 'OFF'}`,
+          ];
+          ctx.font = `${12 * dpr}px monospace`;
+          const boxW = 360 * dpr;
+          const boxH = (lines.length * 18 + 18) * dpr;
+          ctx.fillStyle = 'rgba(11, 15, 30, 0.84)';
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+          ctx.lineWidth = 1 * dpr;
+          ctx.fillRect(pad, pad, boxW, boxH);
+          ctx.strokeRect(pad, pad, boxW, boxH);
+          ctx.fillStyle = '#fde68a';
+          lines.forEach((ln, i) => ctx.fillText(ln, pad + 10 * dpr, pad + (20 + i * 18) * dpr));
+          ctx.restore();
+        }
       }
 
       rafId = requestAnimationFrame(render);

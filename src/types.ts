@@ -58,6 +58,22 @@ export interface CameraConfig {
   panY: number; // -0.5 .. 0.5
 }
 
+export type ShadingMode = 'lit' | 'unlit' | 'normal' | 'wireframe';
+
+export interface DebugConfig {
+  showWireframe: boolean;
+  showRigging: boolean;
+  shadingMode: ShadingMode;
+  showTextureInfo: boolean;
+}
+
+export const DEFAULT_DEBUG: DebugConfig = {
+  showWireframe: false,
+  showRigging: false,
+  shadingMode: 'lit',
+  showTextureInfo: false,
+};
+
 export interface SyncPacket {
   type: 'state';
   timestamp: number;

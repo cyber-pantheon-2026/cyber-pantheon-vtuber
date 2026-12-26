@@ -2,17 +2,19 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader, GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRM, VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
-import { BackgroundConfig, CameraConfig, FaceRigState } from '../types';
+import { BackgroundConfig, CameraConfig, DebugConfig, DEFAULT_DEBUG, FaceRigState } from '../types';
 import { createPhysicsState, stepPhysics } from '../engine/physics';
 
-const DEFAULT_VRM_URL = './assets/models/gemini_vtuber.vrm';
-const DEFAULT_GLB_URL = './assets/models/gemini_vtuber.glb';
+const VRM_ASSET_VER = '2.3';
+const DEFAULT_VRM_URL = `./assets/models/gemini_vtuber.vrm?v=${VRM_ASSET_VER}`;
+const DEFAULT_GLB_URL = `./assets/models/gemini_vtuber.glb?v=${VRM_ASSET_VER}`;
 
 interface Stage3DProps {
   rigRef: React.MutableRefObject<FaceRigState>;
   physicsBounce: number;
   background: BackgroundConfig;
   camera: CameraConfig;
+  debug?: DebugConfig;
   modelUrl?: string | null;
   onCameraChange?: (next: CameraConfig) => void;
   interactive?: boolean;
@@ -100,17 +102,19 @@ export const Stage3D: React.FC<Stage3DProps> = ({
   physicsBounce,
   background,
   camera,
+  debug = DEFAULT_DEBUG,
   modelUrl,
   onCameraChange,
   interactive = true,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const physRef = useRef(createPhysicsState());
-  const propsRef = useRef({ physicsBounce, background, camera });
-  propsRef.current = { physicsBounce, background, camera };
+  const propsRef = useRef({ physicsBounce, background, camera, debug });
+  propsRef.current = { physicsBounce, background, camera, debug };
   const orbitRef = useRef({ yaw: 0, pitch: 0 });
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [activeFormat, setActiveFormat] = useState<'vrm' | 'glb' | 'none'>('none');
+  const [meshStats, setMeshStats] = useState<{ meshes: number; tris: number; mats: number; textures: number } | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -219,11 +223,19 @@ export const Stage3D: React.FC<Stage3DProps> = ({
     };
     const hairBones: BoneRest[] = [];
 
-    // Framing parameters auto-calibrated from bounding box
+    // Framing parameters auto-calibrated from bounding box (1:1 synced with Stage2D Full-Body default)
     const frameRef = {
-      targetY: 1.22,
-      baseDist: 1.75,
+      height: 1.63,
+      targetY: 0.85,
+      baseDist: 3.5,
     };
+
+    // Debug state handles for 3D Wireframe, SkeletonHelper, and Material Shading override
+    let skeletonHelper: THREE.SkeletonHelper | null = null;
+    const originalMaterials = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+    const normalDebugMat = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide });
+    const unlitDebugCache = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+    let lastShadingKey = '';
 
     const loader = new GLTFLoader();
     loader.register((parser) => new VRMLoaderPlugin(parser));
@@ -291,16 +303,38 @@ export const Stage3D: React.FC<Stage3DProps> = ({
       root.position.z -= center.z;
       root.position.y -= box.min.y;
 
-      // Frame upper-body + head + floating tiara with generous headroom (tuned for 6.38-head 1.63m proportions)
+      // Frame FULL BODY at zoom=1.0, panY=0 so 2D <-> 3D Full Body & Upper Body presets match 1:1!
       const h = Math.max(0.5, size.y);
-      frameRef.targetY = h * 0.8;
-      frameRef.baseDist = h * 0.96;
+      frameRef.height = h;
+      frameRef.targetY = h * 0.52;
+      frameRef.baseDist = h * 2.15;
+
+      // Collect mesh stats & cache original materials for Debug Inspector shading/wireframe switching
+      let meshCount = 0;
+      let triCount = 0;
+      const matSet = new Set<THREE.Material>();
+      const texSet = new Set<THREE.Texture>();
 
       // Traverse scene for frustum culling, fallback GLB MToon-like brighten, and custom bones
       root.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) {
           const mesh = obj as THREE.Mesh;
           mesh.frustumCulled = false;
+          meshCount += 1;
+          const geom = mesh.geometry;
+          if (geom) {
+            triCount += geom.index ? geom.index.count / 3 : (geom.attributes.position?.count || 0) / 3;
+          }
+          originalMaterials.set(mesh, mesh.material);
+          const allMats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          allMats.forEach((m) => {
+            if (!m) return;
+            matSet.add(m);
+            const anyM = m as unknown as Record<string, unknown>;
+            if (anyM.map instanceof THREE.Texture) texSet.add(anyM.map);
+            if (anyM.normalMap instanceof THREE.Texture) texSet.add(anyM.normalMap);
+            if (anyM.emissiveMap instanceof THREE.Texture) texSet.add(anyM.emissiveMap);
+          });
 
           if (!vrm) {
             if (mesh.morphTargetDictionary && mesh.morphTargetInfluences) {
@@ -368,6 +402,28 @@ export const Stage3D: React.FC<Stage3DProps> = ({
         }
       });
 
+      // Build SkeletonHelper for Debug Rigging overlay
+      try {
+        skeletonHelper = new THREE.SkeletonHelper(root);
+        skeletonHelper.visible = false;
+        const skelMat = skeletonHelper.material as THREE.LineBasicMaterial;
+        if (skelMat) {
+          skelMat.depthTest = false;
+          skelMat.transparent = true;
+          skelMat.opacity = 0.92;
+        }
+        skeletonHelper.renderOrder = 999;
+        modelPivot.add(skeletonHelper);
+      } catch {
+        skeletonHelper = null;
+      }
+
+      setMeshStats({
+        meshes: meshCount,
+        tris: Math.round(triCount),
+        mats: matSet.size,
+        textures: texSet.size,
+      });
       setActiveFormat(vrm ? 'vrm' : 'glb');
       setLoadState('ready');
     };
@@ -526,16 +582,59 @@ export const Stage3D: React.FC<Stage3DProps> = ({
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
 
-      const { physicsBounce: bounce, camera: cam } = propsRef.current;
+      const { physicsBounce: bounce, camera: cam, debug: dbg } = propsRef.current;
       const rig = rigRef.current;
       const phys = stepPhysics(physRef.current, rig, bounce, dt);
       const t = phys.time;
 
-      // Camera framing
+      // Sync Debug Inspector overlays (SkeletonHelper, Shading Mode, Wireframe)
+      if (skeletonHelper) {
+        skeletonHelper.visible = Boolean(dbg.showRigging);
+      }
+      const wireActive = Boolean(dbg.showWireframe || dbg.shadingMode === 'wireframe');
+      const shadingKey = `${dbg.shadingMode}|${wireActive ? 1 : 0}`;
+      if (loadedRoot && shadingKey !== lastShadingKey) {
+        lastShadingKey = shadingKey;
+        originalMaterials.forEach((origMat, mesh) => {
+          if (dbg.shadingMode === 'normal') {
+            normalDebugMat.wireframe = wireActive;
+            mesh.material = normalDebugMat;
+          } else if (dbg.shadingMode === 'unlit') {
+            let unlit = unlitDebugCache.get(mesh);
+            if (!unlit) {
+              const makeBasic = (m: THREE.Material) => {
+                const anyM = m as unknown as { map?: THREE.Texture; color?: THREE.Color };
+                return new THREE.MeshBasicMaterial({
+                  map: anyM.map || null,
+                  color: anyM.color ? anyM.color.clone() : new THREE.Color(0xffffff),
+                  side: THREE.DoubleSide,
+                });
+              };
+              unlit = Array.isArray(origMat) ? origMat.map(makeBasic) : makeBasic(origMat);
+              unlitDebugCache.set(mesh, unlit);
+            }
+            const arr = Array.isArray(unlit) ? unlit : [unlit];
+            arr.forEach((m) => {
+              (m as THREE.MeshBasicMaterial).wireframe = wireActive;
+            });
+            mesh.material = unlit;
+          } else {
+            mesh.material = origMat;
+            const arr = Array.isArray(origMat) ? origMat : [origMat];
+            arr.forEach((m) => {
+              if ('wireframe' in m) {
+                (m as THREE.MeshStandardMaterial).wireframe = wireActive;
+              }
+            });
+          }
+        });
+      }
+
+      // Camera framing (1:1 synced with Stage2D: zoom=1, panY=0 -> Full Body; zoom=1.95, panY=0.48 -> Upper Body)
       const dist = frameRef.baseDist / Math.max(0.35, cam.zoom);
-      const lookX = -cam.panX * 1.1;
-      const lookY = frameRef.targetY + cam.panY * 1.1;
-      cam3d.position.set(lookX, lookY + 0.04, dist);
+      const lookX = -cam.panX * (frameRef.height * 0.65);
+      const lookY = frameRef.targetY + cam.panY * (frameRef.height * 0.58);
+      cam3d.position.set(lookX, lookY + 0.03, dist);
       cam3d.lookAt(lookX, lookY, 0);
 
       // Orbit + subtle breathing lift
@@ -728,6 +827,11 @@ export const Stage3D: React.FC<Stage3DProps> = ({
       if (loadedRoot) {
         VRMUtils.deepDispose(loadedRoot);
       }
+      normalDebugMat.dispose();
+      unlitDebugCache.forEach((mat) => {
+        const arr = Array.isArray(mat) ? mat : [mat];
+        arr.forEach((m) => m.dispose());
+      });
       starTex.dispose();
       tiaraParticles.forEach((p) => (p.sprite.material as THREE.SpriteMaterial).dispose());
       renderer.dispose();
@@ -752,6 +856,34 @@ export const Stage3D: React.FC<Stage3DProps> = ({
   return (
     <div className="stage-3d-wrap" style={bgStyle} data-vrm-format={activeFormat}>
       <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+      {debug.showTextureInfo && meshStats && (
+        <div
+          data-testid="debug-3d-hud"
+          style={{
+            position: 'absolute',
+            top: 12,
+            left: 12,
+            padding: '8px 12px',
+            borderRadius: 8,
+            background: 'rgba(11, 15, 30, 0.85)',
+            border: '1px solid rgba(251, 191, 36, 0.55)',
+            color: '#fde68a',
+            fontFamily: 'monospace',
+            fontSize: 12,
+            lineHeight: 1.55,
+            pointerEvents: 'none',
+            zIndex: 8,
+          }}
+        >
+          <div>3D {activeFormat.toUpperCase()} v5.2 · Asset v{VRM_ASSET_VER}</div>
+          <div>
+            Meshes: {meshStats.meshes} · Tris: {meshStats.tris.toLocaleString()} · Mats: {meshStats.mats} · Tex: {meshStats.textures}
+          </div>
+          <div>
+            Shading: {debug.shadingMode.toUpperCase()} · Wire: {debug.showWireframe ? 'ON' : 'OFF'} · Rig: {debug.showRigging ? 'ON' : 'OFF'}
+          </div>
+        </div>
+      )}
       {loadState === 'loading' && (
         <div
           style={{

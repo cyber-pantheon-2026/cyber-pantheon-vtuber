@@ -48,10 +48,13 @@ export const App: React.FC = () => {
     }
   }, [locale, t.appName]);
 
-  // Register PWA service worker & capture install prompt
+  // Register PWA service worker with immediate update activation & capture install prompt
   useEffect(() => {
     if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
-      navigator.serviceWorker.register('./sw.js').catch(() => undefined);
+      navigator.serviceWorker
+        .register('./sw.js', { updateViaCache: 'none' })
+        .then((reg) => reg.update().catch(() => undefined))
+        .catch(() => undefined);
     }
 
     const onBeforeInstall = (e: Event) => {
