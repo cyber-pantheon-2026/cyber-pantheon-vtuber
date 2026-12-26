@@ -11,22 +11,36 @@ interface Stage2DProps {
   interactive?: boolean;
 }
 
-// Calibrated normalized coordinates on 848x1264 gemini_concept_v2.png
-const FACE_CAL = {
-  eyeRightU: 391 / 848, // viewer's left (rose-pink)
-  eyeLeftU: 457 / 848,  // viewer's right (amber-gold)
-  eyeV: 212 / 1264,
-  eyeW: 38 / 848,
-  eyeH: 25 / 1264,
-  mouthU: 424 / 848,
-  mouthV: 248 / 1264,
-  cheekRightU: 378 / 848,
-  cheekLeftU: 470 / 848,
-  cheekV: 232 / 1264,
-  tiaraU: 424 / 848,
-  tiaraV: 52 / 1264,
-  neckV: 275 / 1264,
-};
+interface LayerSpec {
+  id: string;
+  file: string;
+  pivotX: number;
+  pivotY: number;
+  zIndex: number;
+  defaultVisible?: boolean;
+}
+
+interface LayersManifest {
+  canvas: { width: number; height: number };
+  layers: LayerSpec[];
+}
+
+interface LoadedLayer extends LayerSpec {
+  img: HTMLImageElement;
+}
+
+interface Spring1D {
+  val: number;
+  vel: number;
+}
+
+function stepSpring(s: Spring1D, target: number, stiffness: number, damping: number, dt: number): number {
+  const safeDt = Math.min(0.05, Math.max(0.001, dt));
+  const force = (target - s.val) * stiffness - s.vel * damping;
+  s.vel += force * safeDt;
+  s.val += s.vel * safeDt;
+  return s.val;
+}
 
 function drawFourPointStar(
   ctx: CanvasRenderingContext2D,
@@ -64,17 +78,47 @@ export const Stage2D: React.FC<Stage2DProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bgImgRef = useRef<HTMLImageElement | null>(null);
-  const charImgRef = useRef<HTMLImageElement | null>(null);
+  const layersRef = useRef<LoadedLayer[]>([]);
+  const canvasDimRef = useRef({ width: 1024, height: 1024 });
   const physRef = useRef(createPhysicsState());
   const propsRef = useRef({ physicsBounce, background, camera });
   propsRef.current = { physicsBounce, background, camera };
 
-  // Load Gemini RGBA portrait
+  // Load 23-layer Live2D RGBA manifest & PNGs
   useEffect(() => {
-    const img = new Image();
-    img.src = './assets/gemini_concept_v2.png';
-    img.onload = () => {
-      charImgRef.current = img;
+    let cancelled = false;
+    const baseDir = './assets/live2d/gemini';
+
+    fetch(`${baseDir}/layers.json`)
+      .then((res) => res.json())
+      .then((manifest: LayersManifest) => {
+        if (cancelled) return;
+        if (manifest.canvas) {
+          canvasDimRef.current = manifest.canvas;
+        }
+        const sorted = [...manifest.layers].sort((a, b) => a.zIndex - b.zIndex);
+        return Promise.all(
+          sorted.map(
+            (spec) =>
+              new Promise<LoadedLayer | null>((resolve) => {
+                const img = new Image();
+                img.onload = () => resolve({ ...spec, img });
+                img.onerror = () => resolve(null);
+                img.src = `${baseDir}/${spec.file}`;
+              })
+          )
+        );
+      })
+      .then((loaded) => {
+        if (cancelled || !loaded) return;
+        layersRef.current = loaded.filter((l): l is LoadedLayer => l !== null);
+      })
+      .catch(() => {
+        // Handled silently if cancelled
+      });
+
+    return () => {
+      cancelled = true;
     };
   }, []);
 
@@ -154,7 +198,7 @@ export const Stage2D: React.FC<Stage2DProps> = ({
     };
   }, [interactive, onCameraChange]);
 
-  // Main render loop
+  // Main 23-Layer Live2D Cubism-style render loop
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -164,8 +208,22 @@ export const Stage2D: React.FC<Stage2DProps> = ({
     let rafId = 0;
     let lastTime = performance.now();
 
+    // Independent 2nd-order damped springs per part
+    const springs = {
+      tail: { val: 0, vel: 0 },
+      hairBack: { val: 0, vel: 0 },
+      hairFrontL: { val: 0, vel: 0 },
+      hairFrontR: { val: 0, vel: 0 },
+      bangs: { val: 0, vel: 0 },
+      earL: { val: 0, vel: 0 },
+      earR: { val: 0, vel: 0 },
+      tiara: { val: 0, vel: 0 },
+      eyeX: { val: 0, vel: 0 },
+      eyeY: { val: 0, vel: 0 },
+    };
+
     const render = (now: number) => {
-      const dt = (now - lastTime) / 1000;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -199,210 +257,242 @@ export const Stage2D: React.FC<Stage2DProps> = ({
         ctx.drawImage(img, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
       }
 
-      const charImg = charImgRef.current;
-      if (charImg) {
-        const imgAspect = charImg.width / charImg.height;
-        // Frame upper-to-full body nicely like VTube Studio (default zoom frames waist-up/full)
-        const baseH = ch * 1.18 * cam.zoom;
-        const baseW = baseH * imgAspect;
+      const layers = layersRef.current;
+      if (layers.length > 0) {
+        const { width: srcW, height: srcH } = canvasDimRef.current;
+        const scale = (ch * 1.06 * cam.zoom) / srcH;
         const centerX = cw * (0.5 + cam.panX);
-        const centerY = ch * (0.56 + cam.panY);
+        const centerY = ch * (0.52 + cam.panY);
 
-        const breathY = phys.breath * (ch * 0.006) * bounce;
-        const breathScaleY = 1 + phys.breath * 0.008 * bounce;
-        const breathScaleX = 1 - phys.breath * 0.004 * bounce;
-        const headShiftX = phys.smoothedYaw * baseW * 0.028;
-        const headShiftY = -phys.smoothedPitch * baseH * 0.022 + phys.hairBounceY * baseH * 0.015;
-        const tiltRad = phys.smoothedRoll * 0.12 + phys.smoothedYaw * 0.03;
+        // Step per-part spring physics
+        const yaw = phys.smoothedYaw;
+        const pitch = phys.smoothedPitch;
+        const roll = phys.smoothedRoll;
+        const t = phys.time;
 
-        ctx.save();
-        ctx.translate(centerX, centerY + breathY);
-        ctx.rotate(tiltRad);
-        ctx.scale(breathScaleX, breathScaleY);
+        const tailAngle = stepSpring(
+          springs.tail,
+          Math.sin(t * 2.15) * 0.14 * bounce - yaw * 0.18 * bounce,
+          36,
+          4.8,
+          dt
+        );
+        const hairBackAngle = stepSpring(
+          springs.hairBack,
+          -yaw * 0.08 * bounce + Math.sin(t * 1.45) * 0.022 * bounce,
+          28,
+          4.2,
+          dt
+        );
+        const hairFrontLAngle = stepSpring(
+          springs.hairFrontL,
+          -roll * 0.12 - yaw * 0.06 + Math.sin(t * 2.3 + 0.5) * 0.02 * bounce,
+          55,
+          5.6,
+          dt
+        );
+        const hairFrontRAngle = stepSpring(
+          springs.hairFrontR,
+          -roll * 0.12 - yaw * 0.06 + Math.sin(t * 2.3 + 1.4) * 0.02 * bounce,
+          55,
+          5.6,
+          dt
+        );
+        const bangsAngle = stepSpring(
+          springs.bangs,
+          -roll * 0.09 - yaw * 0.04 + Math.sin(t * 2.6) * 0.015 * bounce,
+          68,
+          6.8,
+          dt
+        );
+        const earLAngle = stepSpring(
+          springs.earL,
+          phys.earTwitch * 0.18 * bounce + rig.surprised * 0.08 + Math.sin(t * 1.9) * 0.018 * bounce,
+          80,
+          6.2,
+          dt
+        );
+        const earRAngle = stepSpring(
+          springs.earR,
+          -phys.earTwitch * 0.16 * bounce - rig.surprised * 0.08 - Math.sin(t * 1.9 + 0.7) * 0.018 * bounce,
+          80,
+          6.2,
+          dt
+        );
+        const tiaraSway = stepSpring(
+          springs.tiara,
+          -yaw * 0.06 * bounce + Math.sin(t * 1.7) * 0.03 * bounce,
+          24,
+          3.8,
+          dt
+        );
+        const gazeX = stepSpring(springs.eyeX, rig.eyeLookX, 140, 16, dt);
+        const gazeY = stepSpring(springs.eyeY, rig.eyeLookY, 140, 16, dt);
 
-        // Smooth continuous 2.5D Live2D-style horizontal mesh deformation (zero seams on green screen)
-        const slices = 32;
-        const srcSliceH = charImg.height / slices;
-        const dstSliceH = baseH / slices;
+        const blinkL = Math.min(1, Math.max(rig.eyeBlinkLeft, phys.autoBlink));
+        const blinkR = Math.min(1, Math.max(rig.eyeBlinkRight, phys.autoBlink));
+        const mouthOpen = Math.min(1, Math.max(rig.mouthOpen, rig.surprised * 0.72));
 
-        const smoothstep = (edge0: number, edge1: number, x: number) => {
-          const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
-          return t * t * (3 - 2 * t);
+        // Choose active mouth layer cleanly
+        let activeMouthId = '14_mouth_closed';
+        if (mouthOpen > 0.52) {
+          activeMouthId = '16_mouth_open_wide';
+        } else if (mouthOpen > 0.14) {
+          activeMouthId = '15_mouth_open_small';
+        } else if (rig.mouthSmile > 0.48) {
+          activeMouthId = '17_mouth_smile';
+        }
+
+        const breathY = phys.breath * 5.5 * bounce;
+        const bodyRot = roll * 0.04 + yaw * 0.018;
+        const headRot = roll * 0.13 + yaw * 0.025;
+        const headDx = yaw * 18;
+        const headDy = -pitch * 14 + phys.hairBounceY * 9;
+
+        // Draw helper in 1024x1024 character space around (pivotX, pivotY)
+        const drawPart = (
+          layer: LoadedLayer,
+          tx: number,
+          ty: number,
+          rot = 0,
+          sx = 1,
+          sy = 1,
+          alpha = 1
+        ) => {
+          if (alpha <= 0.005) return;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+          ctx.translate(layer.pivotX + tx, layer.pivotY + ty);
+          if (rot !== 0) ctx.rotate(rot);
+          if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
+          ctx.drawImage(layer.img, -layer.pivotX, -layer.pivotY, srcW, srcH);
+          ctx.restore();
         };
 
-        for (let i = 0; i < slices; i++) {
-          const v = (i + 0.5) / slices;
-          const tiaraWeight = 1 - smoothstep(0.05, 0.11, v);
-          const bodyT = smoothstep(FACE_CAL.neckV - 0.03, 0.95, v);
+        ctx.save();
+        ctx.translate(centerX, centerY);
+        ctx.scale(scale, scale);
+        ctx.translate(-srcW / 2, -srcH / 2);
 
-          const offsetX =
-            headShiftX * (1 + tiaraWeight * 0.12 - bodyT * 0.68) +
-            phys.hairSwayX * baseW * (0.008 + tiaraWeight * 0.006 + Math.sin(bodyT * Math.PI) * 0.016);
-          const offsetY =
-            headShiftY * (1 + tiaraWeight * 0.06 - bodyT * 0.8) +
-            tiaraWeight * Math.sin(phys.time * 2.6) * baseH * 0.005 * bounce;
-          const sliceScaleX =
-            1 - Math.abs(phys.smoothedYaw) * 0.03 * (1 - bodyT) + Math.sin(bodyT * Math.PI) * phys.breath * 0.005;
+        for (const layer of layers) {
+          const id = layer.id;
 
-          const dw = baseW * sliceScaleX;
-          const dx = -dw / 2 + offsetX;
-          const dy = -baseH / 2 + i * dstSliceH + offsetY;
-
-          ctx.drawImage(
-            charImg,
-            0,
-            Math.max(0, i * srcSliceH - 1),
-            charImg.width,
-            srcSliceH + 2.5,
-            dx,
-            dy - 0.8,
-            dw,
-            dstSliceH + 2.6
-          );
-        }
-
-        // Compute calibrated face anchor in local character space
-        const headLocalX = headShiftX + phys.hairSwayX * baseW * 0.008;
-        const headLocalY = headShiftY;
-        const faceScaleX = 1 - Math.abs(phys.smoothedYaw) * 0.035;
-        const toLocalX = (u: number) => (u - 0.5) * baseW * faceScaleX + headLocalX;
-        const toLocalY = (v: number) => (v - 0.5) * baseH + headLocalY;
-
-        // 2. Soft cheek blush overlay
-        if (rig.blush > 0.02) {
-          const blushR = baseW * 0.036;
-          for (const u of [FACE_CAL.cheekRightU, FACE_CAL.cheekLeftU]) {
-            const bx = toLocalX(u);
-            const by = toLocalY(FACE_CAL.cheekV);
-            const grad = ctx.createRadialGradient(bx, by, 1, bx, by, blushR);
-            grad.addColorStop(0, `rgba(251, 114, 153, ${0.46 * rig.blush})`);
-            grad.addColorStop(1, 'rgba(251, 114, 153, 0)');
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.ellipse(bx, by, blushR * 1.2, blushR * 0.75, 0, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-
-        // 3. Dynamic eye blink + starlight gaze glint (Right = rose-pink, Left = amber-gold)
-        const blinkRight = Math.min(1, Math.max(rig.eyeBlinkRight, phys.autoBlink));
-        const blinkLeft = Math.min(1, Math.max(rig.eyeBlinkLeft, phys.autoBlink));
-
-        const eyes = [
-          {
-            u: FACE_CAL.eyeRightU,
-            blink: blinkRight,
-            tint: '#FF9EC2',
-            isRight: true,
-          },
-          {
-            u: FACE_CAL.eyeLeftU,
-            blink: blinkLeft,
-            tint: '#FFE08A',
-            isRight: false,
-          },
-        ];
-
-        for (const eye of eyes) {
-          const ex = toLocalX(eye.u);
-          const ey = toLocalY(FACE_CAL.eyeV);
-          const ew = FACE_CAL.eyeW * baseW * faceScaleX;
-          const eh = FACE_CAL.eyeH * baseH;
-
-          // Subtle gaze sparkle glint when eye is open
-          if (eye.blink < 0.65) {
-            const gx = ex + rig.eyeLookX * ew * 0.14;
-            const gy = ey - rig.eyeLookY * eh * 0.14;
-            const glintAlpha = (1 - eye.blink) * (0.35 + rig.sparkle * 0.45);
-            drawFourPointStar(ctx, gx - ew * 0.14, gy - eh * 0.14, ew * 0.15, ew * 0.05, '#FFFFFF', glintAlpha);
-            drawFourPointStar(ctx, gx + ew * 0.16, gy + eh * 0.16, ew * 0.09, ew * 0.03, eye.tint, glintAlpha * 0.85);
-          }
-
-          // Smooth eyelid blink mask + curved anime lash arc
-          if (eye.blink > 0.04) {
-            const lidH = eh * 1.15 * eye.blink;
-            ctx.save();
-            ctx.fillStyle = '#FCEAE4';
-            ctx.beginPath();
-            ctx.ellipse(ex, ey - eh * 0.5 + lidH * 0.48, ew * 0.58, Math.max(2, lidH * 0.65), 0, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Upper lash curve descending
-            ctx.strokeStyle = '#3B2838';
-            ctx.lineWidth = Math.max(1.8, baseW * 0.0042);
-            ctx.lineCap = 'round';
-            const lashY = ey - eh * 0.42 + eh * 0.65 * eye.blink;
-            const smileCurve = rig.mouthSmile * eh * 0.22 * eye.blink;
-            ctx.beginPath();
-            ctx.moveTo(ex - ew * 0.48, lashY + smileCurve * 0.5);
-            ctx.quadraticCurveTo(ex, lashY - smileCurve - eh * 0.08 * (1 - eye.blink), ex + ew * 0.48, lashY + smileCurve * 0.5);
-            ctx.stroke();
-            ctx.restore();
-          }
-        }
-
-        // 4. Dynamic natural anime mouth (STRICTLY NO :3 cat mouth!)
-        const mouthOpen = Math.min(1, Math.max(rig.mouthOpen, rig.surprised * 0.72));
-        const mx = toLocalX(FACE_CAL.mouthU);
-        const my = toLocalY(FACE_CAL.mouthV);
-        const mw = baseW * 0.028 * faceScaleX;
-
-        if (mouthOpen > 0.06 || rig.mouthSmile > 0.45) {
-          ctx.save();
-          // Soft skin cover over static resting line
-          ctx.fillStyle = '#FCEAE4';
-          ctx.beginPath();
-          ctx.ellipse(mx, my, mw * 0.82, Math.max(3, baseH * 0.007), 0, 0, Math.PI * 2);
-          ctx.fill();
-
-          if (mouthOpen > 0.08) {
-            const mh = baseH * (0.005 + mouthOpen * 0.015);
-            const widthScale = rig.surprised > 0.5 ? 0.62 : 0.75 + rig.mouthSmile * 0.35;
-            // Inner mouth
-            ctx.fillStyle = '#9E475C';
-            ctx.beginPath();
-            ctx.ellipse(mx, my + mh * 0.22, mw * widthScale * 0.65, mh * 0.78, 0, 0, Math.PI * 2);
-            ctx.fill();
-            // Soft tongue highlight
-            ctx.fillStyle = '#F28CA3';
-            ctx.beginPath();
-            ctx.ellipse(mx, my + mh * 0.52, mw * widthScale * 0.42, mh * 0.36, 0, 0, Math.PI * 2);
-            ctx.fill();
-            // Crisp upper anime mouth outline
-            ctx.strokeStyle = '#6B3647';
-            ctx.lineWidth = Math.max(1.2, baseW * 0.0022);
-            ctx.beginPath();
-            ctx.ellipse(mx, my + mh * 0.22, mw * widthScale * 0.65, mh * 0.78, 0, 0, Math.PI * 2);
-            ctx.stroke();
+          if (id === '01_tail') {
+            drawPart(layer, -yaw * 8, breathY * 0.6, tailAngle);
+          } else if (id === '02_hair_back') {
+            drawPart(layer, -headDx * 0.42, headDy * 0.45 + breathY * 0.7, hairBackAngle + headRot * 0.35);
+          } else if (id === '03_body') {
+            drawPart(
+              layer,
+              headDx * 0.22,
+              breathY,
+              bodyRot,
+              1 - phys.breath * 0.004 * bounce,
+              1 + phys.breath * 0.009 * bounce
+            );
+          } else if (id === '04_neck_head_base') {
+            drawPart(layer, headDx, headDy + breathY * 0.8, headRot, 1 - Math.abs(yaw) * 0.028, 1);
+          } else if (id === '05_blush') {
+            drawPart(layer, headDx * 1.08, headDy + breathY * 0.8, headRot, 1, 1, rig.blush);
+          } else if (id === '06_eye_white_L') {
+            const openY = Math.max(0.06, 1 - blinkL * 0.94);
+            drawPart(layer, headDx * 1.12, headDy + breathY * 0.8, headRot, 1, openY);
+          } else if (id === '07_eye_white_R') {
+            const openY = Math.max(0.06, 1 - blinkR * 0.94);
+            drawPart(layer, headDx * 1.12, headDy + breathY * 0.8, headRot, 1, openY);
+          } else if (id === '08_pupil_L') {
+            const openY = Math.max(0.02, 1 - blinkL * 0.96);
+            drawPart(
+              layer,
+              headDx * 1.16 + gazeX * 8.5,
+              headDy + breathY * 0.8 - gazeY * 6.5,
+              headRot,
+              1,
+              openY,
+              1 - blinkL * 0.92
+            );
+          } else if (id === '09_pupil_R') {
+            const openY = Math.max(0.02, 1 - blinkR * 0.96);
+            drawPart(
+              layer,
+              headDx * 1.16 + gazeX * 8.5,
+              headDy + breathY * 0.8 - gazeY * 6.5,
+              headRot,
+              1,
+              openY,
+              1 - blinkR * 0.92
+            );
+          } else if (id === '10_eyelid_L') {
+            drawPart(
+              layer,
+              headDx * 1.14,
+              headDy + breathY * 0.8 + blinkL * 18,
+              headRot + rig.mouthSmile * 0.04 * blinkL,
+              1,
+              1 + blinkL * 0.25
+            );
+          } else if (id === '11_eyelid_R') {
+            drawPart(
+              layer,
+              headDx * 1.14,
+              headDy + breathY * 0.8 + blinkR * 18,
+              headRot - rig.mouthSmile * 0.04 * blinkR,
+              1,
+              1 + blinkR * 0.25
+            );
+          } else if (id === '12_brow_L') {
+            const browDy = -rig.surprised * 10 - rig.mouthSmile * 4 + blinkL * 3;
+            drawPart(layer, headDx * 1.15, headDy + breathY * 0.8 + browDy, headRot - rig.surprised * 0.06);
+          } else if (id === '13_brow_R') {
+            const browDy = -rig.surprised * 10 - rig.mouthSmile * 4 + blinkR * 3;
+            drawPart(layer, headDx * 1.15, headDy + breathY * 0.8 + browDy, headRot + rig.surprised * 0.06);
+          } else if (
+            id === '14_mouth_closed' ||
+            id === '15_mouth_open_small' ||
+            id === '16_mouth_open_wide' ||
+            id === '17_mouth_smile'
+          ) {
+            if (id === activeMouthId) {
+              const mScaleY =
+                id === '16_mouth_open_wide'
+                  ? 0.88 + mouthOpen * 0.26
+                  : id === '15_mouth_open_small'
+                    ? 0.85 + mouthOpen * 0.35
+                    : 1;
+              drawPart(layer, headDx * 1.15, headDy + breathY * 0.8, headRot, 1, mScaleY);
+            }
+          } else if (id === '18_hair_front_L') {
+            drawPart(layer, headDx * 1.2, headDy + breathY * 0.85, headRot + hairFrontLAngle);
+          } else if (id === '19_hair_front_R') {
+            drawPart(layer, headDx * 1.2, headDy + breathY * 0.85, headRot + hairFrontRAngle);
+          } else if (id === '20_bangs_center') {
+            drawPart(layer, headDx * 1.24, headDy + breathY * 0.85, headRot + bangsAngle);
+          } else if (id === '21_ear_L') {
+            drawPart(layer, headDx * 1.12, headDy + breathY * 0.82, headRot + earLAngle);
+          } else if (id === '22_ear_R') {
+            drawPart(layer, headDx * 1.12, headDy + breathY * 0.82, headRot + earRAngle);
+          } else if (id === '23_tiara_crown') {
+            const floatY = Math.sin(t * 2.5) * 8.5 * bounce;
+            drawPart(layer, headDx * 1.28, headDy + breathY * 0.75 + floatY, headRot * 0.7 + tiaraSway);
           } else {
-            // Gentle happy anime curve smile (never :3)
-            const curveDepth = baseH * (0.003 + rig.mouthSmile * 0.005);
-            ctx.strokeStyle = '#6B3647';
-            ctx.lineWidth = Math.max(1.4, baseW * 0.0024);
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(mx - mw * 0.55, my - curveDepth * 0.25);
-            ctx.quadraticCurveTo(mx, my + curveDepth, mx + mw * 0.55, my - curveDepth * 0.25);
-            ctx.stroke();
+            drawPart(layer, headDx, headDy + breathY * 0.8, headRot);
           }
-          ctx.restore();
         }
 
-        // 5. Orbiting champagne-gold four-pointed star sparkles around floating tiara & hair
-        const sparkleIntensity = 0.25 + rig.sparkle * 0.75;
-        const tiaraX = toLocalX(FACE_CAL.tiaraU);
-        const tiaraY = toLocalY(FACE_CAL.tiaraV);
+        // Subtle orbiting 4-point star sparkles around floating tiara
+        const sparkleIntensity = 0.22 + rig.sparkle * 0.75;
+        const tiaraX = 512 + headDx * 1.28;
+        const tiaraY = 92 + headDy + Math.sin(t * 2.5) * 8.5 * bounce;
         const stars = [
-          { angle: phys.time * 0.9, rx: baseW * 0.24, ry: baseH * 0.045, r: baseW * 0.016, color: '#FDE68A' },
-          { angle: phys.time * 0.9 + 2.1, rx: baseW * 0.28, ry: baseH * 0.06, r: baseW * 0.013, color: '#93C5FD' },
-          { angle: phys.time * 0.9 + 4.2, rx: baseW * 0.22, ry: baseH * 0.05, r: baseW * 0.014, color: '#F9A8D4' },
-          { angle: -phys.time * 0.7 + 1.0, rx: baseW * 0.34, ry: baseH * 0.14, r: baseW * 0.012, color: '#DDD6FE' },
+          { angle: t * 0.9, rx: 145, ry: 28, r: 10, color: '#FDE68A' },
+          { angle: t * 0.9 + 2.1, rx: 170, ry: 36, r: 8, color: '#93C5FD' },
+          { angle: t * 0.9 + 4.2, rx: 135, ry: 30, r: 9, color: '#F9A8D4' },
         ];
         for (const s of stars) {
           const sx = tiaraX + Math.cos(s.angle) * s.rx;
-          const sy = tiaraY + baseH * 0.04 + Math.sin(s.angle) * s.ry;
-          const pulse = 0.55 + 0.45 * Math.sin(phys.time * 3.5 + s.angle);
-          drawFourPointStar(ctx, sx, sy, s.r * (0.8 + rig.sparkle * 0.5), s.r * 0.28, s.color, pulse * sparkleIntensity);
+          const sy = tiaraY + Math.sin(s.angle) * s.ry;
+          const pulse = 0.55 + 0.45 * Math.sin(t * 3.4 + s.angle);
+          drawFourPointStar(ctx, sx, sy, s.r * (0.8 + rig.sparkle * 0.45), s.r * 0.28, s.color, pulse * sparkleIntensity);
         }
 
         ctx.restore();

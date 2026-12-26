@@ -1,0 +1,239 @@
+{
+  "character": "gemini",
+  "displayName": "Gemini-chan (哈基米)",
+  "canvas": {
+    "width": 1024,
+    "height": 1024
+  },
+  "eyes": {
+    "viewerLeft_charRight": {
+      "color": "#FB7299",
+      "sclera": "07_eye_white_R",
+      "pupil": "09_pupil_R",
+      "eyelid": "11_eyelid_R",
+      "brow": "13_brow_R"
+    },
+    "viewerRight_charLeft": {
+      "color": "#FBBF24",
+      "sclera": "06_eye_white_L",
+      "pupil": "08_pupil_L",
+      "eyelid": "10_eyelid_L",
+      "brow": "12_brow_L"
+    }
+  },
+  "mouths": [
+    "14_mouth_closed",
+    "15_mouth_open_small",
+    "16_mouth_open_wide",
+    "17_mouth_smile"
+  ],
+  "layers": [
+    {
+      "file": "01_tail.png",
+      "id": "01_tail",
+      "pivotX": 855,
+      "pivotY": 695,
+      "zIndex": 10,
+      "defaultVisible": true,
+      "description": "Isolated fluffy cat tail (viewer-right), spring sway"
+    },
+    {
+      "file": "02_hair_back.png",
+      "id": "02_hair_back",
+      "pivotX": 512,
+      "pivotY": 260,
+      "zIndex": 20,
+      "defaultVisible": true,
+      "description": "Long wavy back hair base, physics sway"
+    },
+    {
+      "file": "03_body.png",
+      "id": "03_body",
+      "pivotX": 512,
+      "pivotY": 500,
+      "zIndex": 30,
+      "defaultVisible": true,
+      "description": "Torso, starry navy dress & puffy sleeves"
+    },
+    {
+      "file": "04_neck_head_base.png",
+      "id": "04_neck_head_base",
+      "pivotX": 512,
+      "pivotY": 360,
+      "zIndex": 40,
+      "defaultVisible": true,
+      "description": "Clean featureless face & neck base"
+    },
+    {
+      "file": "05_blush.png",
+      "id": "05_blush",
+      "pivotX": 512,
+      "pivotY": 310,
+      "zIndex": 50,
+      "defaultVisible": true,
+      "description": "Soft rosy cheek blush overlay"
+    },
+    {
+      "file": "06_eye_white_L.png",
+      "id": "06_eye_white_L",
+      "pivotX": 555,
+      "pivotY": 282,
+      "zIndex": 60,
+      "defaultVisible": true,
+      "description": "Left eye sclera (viewer-right)"
+    },
+    {
+      "file": "07_eye_white_R.png",
+      "id": "07_eye_white_R",
+      "pivotX": 467,
+      "pivotY": 282,
+      "zIndex": 61,
+      "defaultVisible": true,
+      "description": "Right eye sclera (viewer-left)"
+    },
+    {
+      "file": "08_pupil_L.png",
+      "id": "08_pupil_L",
+      "pivotX": 552,
+      "pivotY": 283,
+      "zIndex": 70,
+      "defaultVisible": true,
+      "description": "Left iris/pupil (amber-gold #FBBF24)"
+    },
+    {
+      "file": "09_pupil_R.png",
+      "id": "09_pupil_R",
+      "pivotX": 471,
+      "pivotY": 283,
+      "zIndex": 71,
+      "defaultVisible": true,
+      "description": "Right iris/pupil (rose-pink #FB7299)"
+    },
+    {
+      "file": "10_eyelid_L.png",
+      "id": "10_eyelid_L",
+      "pivotX": 555,
+      "pivotY": 268,
+      "zIndex": 80,
+      "defaultVisible": true,
+      "description": "Left upper eyelash (viewer-right)"
+    },
+    {
+      "file": "11_eyelid_R.png",
+      "id": "11_eyelid_R",
+      "pivotX": 467,
+      "pivotY": 268,
+      "zIndex": 81,
+      "defaultVisible": true,
+      "description": "Right upper eyelash (viewer-left)"
+    },
+    {
+      "file": "12_brow_L.png",
+      "id": "12_brow_L",
+      "pivotX": 551,
+      "pivotY": 244,
+      "zIndex": 90,
+      "defaultVisible": true,
+      "description": "Left eyebrow (viewer-right)"
+    },
+    {
+      "file": "13_brow_R.png",
+      "id": "13_brow_R",
+      "pivotX": 470,
+      "pivotY": 244,
+      "zIndex": 91,
+      "defaultVisible": true,
+      "description": "Right eyebrow (viewer-left)"
+    },
+    {
+      "file": "14_mouth_closed.png",
+      "id": "14_mouth_closed",
+      "pivotX": 511,
+      "pivotY": 332,
+      "zIndex": 100,
+      "defaultVisible": true,
+      "description": "Neutral closed smile (no :3)"
+    },
+    {
+      "file": "15_mouth_open_small.png",
+      "id": "15_mouth_open_small",
+      "pivotX": 511,
+      "pivotY": 334,
+      "zIndex": 101,
+      "defaultVisible": false,
+      "description": "Slightly open talking mouth"
+    },
+    {
+      "file": "16_mouth_open_wide.png",
+      "id": "16_mouth_open_wide",
+      "pivotX": 511,
+      "pivotY": 336,
+      "zIndex": 102,
+      "defaultVisible": false,
+      "description": "Wide open vowel A/singing mouth"
+    },
+    {
+      "file": "17_mouth_smile.png",
+      "id": "17_mouth_smile",
+      "pivotX": 511,
+      "pivotY": 333,
+      "zIndex": 103,
+      "defaultVisible": false,
+      "description": "Happy wide smile arc (no :3)"
+    },
+    {
+      "file": "18_hair_front_L.png",
+      "id": "18_hair_front_L",
+      "pivotX": 595,
+      "pivotY": 210,
+      "zIndex": 110,
+      "defaultVisible": true,
+      "description": "Left side hair + star clip (viewer-right)"
+    },
+    {
+      "file": "19_hair_front_R.png",
+      "id": "19_hair_front_R",
+      "pivotX": 425,
+      "pivotY": 210,
+      "zIndex": 111,
+      "defaultVisible": true,
+      "description": "Right side hair lock (viewer-left)"
+    },
+    {
+      "file": "20_bangs_center.png",
+      "id": "20_bangs_center",
+      "pivotX": 512,
+      "pivotY": 165,
+      "zIndex": 120,
+      "defaultVisible": true,
+      "description": "Center bangs, physics sway"
+    },
+    {
+      "file": "21_ear_L.png",
+      "id": "21_ear_L",
+      "pivotX": 608,
+      "pivotY": 175,
+      "zIndex": 130,
+      "defaultVisible": true,
+      "description": "Left fluffy cat ear (viewer-right)"
+    },
+    {
+      "file": "22_ear_R.png",
+      "id": "22_ear_R",
+      "pivotX": 416,
+      "pivotY": 175,
+      "zIndex": 131,
+      "defaultVisible": true,
+      "description": "Right fluffy cat ear (viewer-left)"
+    },
+    {
+      "file": "23_tiara_crown.png",
+      "id": "23_tiara_crown",
+      "pivotX": 512,
+      "pivotY": 85,
+      "zIndex": 140,
+      "defaultVisible": true,
+      "description": "Pure floating champagne-gold starry tiara crown"
+    }
+  ]
+}
