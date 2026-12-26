@@ -326,8 +326,8 @@ def spherize_face_normals(face_obj):
             if is_skin:
                 # Sphere normal biased slightly forward (-Y in Blender -> +Z in glTF!)
                 sp = (mesh.vertices[vi].co - center).normalized()
-                sp = (sp + Vector((0.0, -0.35, 0.08))).normalized()
-                blended = orig_n.lerp(sp, 0.85).normalized()
+                sp = (sp + Vector((0.0, -0.38, 0.08))).normalized()
+                blended = orig_n.lerp(sp, 0.90).normalized()  # Learned 90% Genshin/Hololive spherized face blend!
                 corner_normals.append(blended)
             else:
                 corner_normals.append(orig_n)
@@ -379,32 +379,32 @@ def configure_materials_for_vrm_export():
 MTOON_PROFILES = {
     # Benchmark anime cel palette: zero muddy gray shadows, tinted colored lineart!
     "face_skin": {
-        "shadeColorFactor": srgb_hex_to_linear("#FFE0E4"),  # Soft warm peach-pink shadow!
-        "shadingShiftFactor": 0.24,
+        "shadeColorFactor": srgb_hex_to_linear("#FFE0E2"),  # Warm peach-pink anime shadow (zero gray!)
+        "shadingShiftFactor": 0.25,
         "shadingToonyFactor": 0.92,
-        "giEqualizationFactor": 0.88,
+        "giEqualizationFactor": 0.90,
         "parametricRimColorFactor": [0.0, 0.0, 0.0],
         "outlineWidthMode": "worldCoordinates",
-        "outlineWidthFactor": 0.00125,
-        "outlineColorFactor": srgb_hex_to_linear("#9C6066"),  # Warm rosy-brown lineart!
-        "outlineLightingMixFactor": 0.30,
+        "outlineWidthFactor": 0.00118,
+        "outlineColorFactor": srgb_hex_to_linear("#88373E"),  # Learned from Mococo OutlineBody.png!
+        "outlineLightingMixFactor": 0.28,
         "alphaMode": "OPAQUE",
         "doubleSided": False,
         "renderQueueOffsetNumber": 0,
     },
     "body_skin": {
-        "shadeColorFactor": srgb_hex_to_linear("#FCD8E0"),
-        "shadingShiftFactor": 0.14,
+        "shadeColorFactor": srgb_hex_to_linear("#FDD8DF"),
+        "shadingShiftFactor": 0.16,
         "shadingToonyFactor": 0.90,
-        "giEqualizationFactor": 0.82,
+        "giEqualizationFactor": 0.84,
         "parametricRimColorFactor": srgb_hex_to_linear("#FFF0F5"),
         "parametricRimFresnelPowerFactor": 4.5,
         "parametricRimLiftFactor": 0.12,
         "rimLightingMixFactor": 0.4,
         "outlineWidthMode": "worldCoordinates",
-        "outlineWidthFactor": 0.00145,
-        "outlineColorFactor": srgb_hex_to_linear("#8F5A66"),
-        "outlineLightingMixFactor": 0.35,
+        "outlineWidthFactor": 0.00138,
+        "outlineColorFactor": srgb_hex_to_linear("#88373E"),  # Warm rosy-brown skin ink!
+        "outlineLightingMixFactor": 0.30,
         "alphaMode": "MASK",
         "alphaCutoff": 0.5,
         "doubleSided": False,
@@ -416,54 +416,54 @@ MTOON_PROFILES = {
         "shadingToonyFactor": 1.0,
         "giEqualizationFactor": 1.0,
         "outlineWidthMode": "none",
-        "emissiveBoost": [0.22, 0.22, 0.22],
+        "emissiveBoost": [0.24, 0.24, 0.24],
     },
     "face_overlay": {
         "shadeColorFactor": srgb_hex_to_linear("#F5E2EC"),
-        "shadingShiftFactor": 0.80,
+        "shadingShiftFactor": 0.82,
         "shadingToonyFactor": 0.95,
-        "giEqualizationFactor": 0.92,
+        "giEqualizationFactor": 0.93,
         "outlineWidthMode": "none",
     },
     "hair": {
         "shadeColorFactor": srgb_hex_to_linear("#C4B9EE"),  # Dreamy lavender shade!
-        "shadingShiftFactor": 0.08,
+        "shadingShiftFactor": 0.09,
         "shadingToonyFactor": 0.86,
-        "giEqualizationFactor": 0.78,
+        "giEqualizationFactor": 0.80,
         "parametricRimColorFactor": srgb_hex_to_linear("#F7D6FF"),
         "parametricRimFresnelPowerFactor": 3.8,
-        "parametricRimLiftFactor": 0.18,
+        "parametricRimLiftFactor": 0.20,
         "rimLightingMixFactor": 0.65,
         "outlineWidthMode": "worldCoordinates",
-        "outlineWidthFactor": 0.00175,
-        "outlineColorFactor": srgb_hex_to_linear("#4B3F72"),  # Deep plum-indigo lineart!
-        "outlineLightingMixFactor": 0.28,
+        "outlineWidthFactor": 0.00150,
+        "outlineColorFactor": srgb_hex_to_linear("#42356B"),  # Refined indigo-plum hair lineart!
+        "outlineLightingMixFactor": 0.26,
         "doubleSided": True,
     },
     "cloth": {
         "shadeColorFactor": srgb_hex_to_linear("#C2BDE6"),  # Crisp navy-lavender cel shade!
-        "shadingShiftFactor": 0.04,
+        "shadingShiftFactor": 0.05,
         "shadingToonyFactor": 0.88,
-        "giEqualizationFactor": 0.74,
+        "giEqualizationFactor": 0.76,
         "parametricRimColorFactor": srgb_hex_to_linear("#DCE4FF"),
         "parametricRimFresnelPowerFactor": 4.2,
         "parametricRimLiftFactor": 0.14,
         "rimLightingMixFactor": 0.55,
         "outlineWidthMode": "worldCoordinates",
-        "outlineWidthFactor": 0.00170,
-        "outlineColorFactor": srgb_hex_to_linear("#3D3261"),  # Deep starry-plum lineart!
-        "outlineLightingMixFactor": 0.28,
+        "outlineWidthFactor": 0.00150,
+        "outlineColorFactor": srgb_hex_to_linear("#322854"),  # Refined starry-plum cloth ink!
+        "outlineLightingMixFactor": 0.26,
         "doubleSided": True,
     },
     "ear_outer": {
         "shadeColorFactor": srgb_hex_to_linear("#C9C0F2"),
-        "shadingShiftFactor": 0.12,
+        "shadingShiftFactor": 0.14,
         "shadingToonyFactor": 0.88,
-        "giEqualizationFactor": 0.80,
+        "giEqualizationFactor": 0.82,
         "outlineWidthMode": "worldCoordinates",
-        "outlineWidthFactor": 0.00170,
-        "outlineColorFactor": srgb_hex_to_linear("#51427A"),
-        "outlineLightingMixFactor": 0.30,
+        "outlineWidthFactor": 0.00150,
+        "outlineColorFactor": srgb_hex_to_linear("#5D5B67"),  # Learned from Mococo OutlineFur.png!
+        "outlineLightingMixFactor": 0.28,
         "doubleSided": True,
     },
     "ear_inner": {
@@ -574,8 +574,8 @@ def pick_mtoon_ext(mat_dict):
         if "TailPink" in mn:
             p = dict(p)
             p["shadeColorFactor"] = srgb_hex_to_linear("#F6A4C6")
-            p["outlineColorFactor"] = srgb_hex_to_linear("#784060")
-    elif "EarPink" in mn:
+            p["outlineColorFactor"] = srgb_hex_to_linear("#71476E")  # Learned from Mococo OutlinePink.png!
+    elif "EarPink" in mn or "EarWhiteFluff" in mn:
         p = MTOON_PROFILES["ear_inner"]
         mat_dict["doubleSided"] = True
     elif "EarLavender" in mn:
@@ -944,9 +944,9 @@ def build_preview_toon_look(meshes):
         else:
             nt.links.new(mix_s.outputs["Shader"], out_n.inputs["Surface"])
 
-    # Thin plum solidify outline on main opaque shells
+    # Thin plum solidify outline on main opaque shells (skip CatEar so inner white tufts stay pure & soft!)
     for o in meshes:
-        if o.name in ("Gem_CatEar_L", "Gem_CatEar_R", "Gem_CatTail", "Gem_LongHair", "Gem_Ahoge"):
+        if o.name in ("Gem_CatTail", "Gem_LongHair", "Gem_Ahoge"):
             o.data.materials.append(outline_mat)
             idx = len(o.data.materials) - 1
             sol = o.modifiers.new("QA_Outline", 'SOLIDIFY')
@@ -1036,7 +1036,10 @@ def render_qa_sheets(sc, face_obj, meshes):
         ("exp_neutral.png", {}),
         ("exp_happy.png", {"smile": 1.0}),
         ("exp_blink.png", {"blink_L": 1.0, "blink_R": 1.0, "smile": 0.35}),
+        ("exp_wink_l.png", {"blink_L": 1.0, "smile": 0.72}),
+        ("exp_wink_r.png", {"blink_R": 1.0, "smile": 0.72}),
         ("exp_aa.png", {"mouth_a": 1.0, "brow_up": 0.5}),
+        ("exp_oh.png", {"mouth_o": 1.0, "brow_up": 0.45}),
         ("exp_surprised.png", {"surprised": 1.0, "mouth_o": 0.7, "brow_up": 0.8}),
         ("exp_angry.png", {"angry": 1.0, "brow_down": 0.9, "mouth_i": 0.35}),
     ]
@@ -1078,6 +1081,115 @@ def main():
 
     # 2. Rebuild smooth articulated hair spring bones on Gem_LongHair
     hair_chains = build_hair_spring_bones(arm, hair_obj)
+
+    # 2.5 Upgrade Cat Ears into fluffy Hololive-grade rounded sculpted ears + ear tufts + orbiting tiara stars!
+    import bmesh
+    def upgrade_fluffy_cat_ear(ear_obj, bone_name, side_sgn):
+        b = arm.data.bones[bone_name]
+        # Tuck ear base 3.5cm down into crown hair so NO flat bottom corner ever pokes out!
+        base = b.head_local.copy() + Vector((side_sgn * 0.008, -0.004, -0.035))
+        mat_outer = bpy.data.materials.get("Gem_EarLavender")
+        mat_pink = bpy.data.materials.get("Gem_EarPinkInner")
+        mat_fluff = bpy.data.materials.get("Gem_EarWhiteFluff") or bpy.data.materials.new("Gem_EarWhiteFluff")
+        if mat_fluff.use_nodes:
+            bs = next((n for n in mat_fluff.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+            if not bs:
+                nt = mat_fluff.node_tree; nt.nodes.clear()
+                o = nt.nodes.new("ShaderNodeOutputMaterial"); bs = nt.nodes.new("ShaderNodeBsdfPrincipled")
+                nt.links.new(bs.outputs["BSDF"], o.inputs["Surface"])
+            bs.inputs["Base Color"].default_value = (*srgb_hex_to_linear("#FCF6FF"), 1.0)
+            bs.inputs["Roughness"].default_value = 0.85
+
+        bm = bmesh.new()
+        segs_u, segs_v = 14, 12
+        # Graceful upright anime cat ears tilting softly outward (18°) and slightly forward (-6°)
+        rot_m = Euler((math.radians(-6), side_sgn * math.radians(18), side_sgn * math.radians(-6))).to_matrix()
+        outer_g, inner_g = [], []
+        for i in range(segs_u + 1):
+            u = i / segs_u
+            h = 0.168 * u
+            # Slender graceful Kemonomimi triangle with rounded outer cheek silhouette
+            w = 0.052 * ((1.0 - u) ** 0.88) + 0.004 * (1.0 - u)
+            fwd_cup = -0.012 * (u ** 1.6)
+            ro, ri = [], []
+            for j in range(segs_v + 1):
+                v = (j / segs_v) * 2.0 - 1.0
+                px = v * w
+                py_front = -0.014 + 0.016 * (1.0 - v * v) * (1.0 - 0.35 * u) + fwd_cup
+                py_back = 0.036 * (1.0 - 0.62 * v * v) * (1.0 - 0.55 * u) + fwd_cup
+                ro.append(bm.verts.new(base + rot_m @ Vector((px, py_back, h))))
+                ri.append(bm.verts.new(base + rot_m @ Vector((px, py_front, h))))
+            outer_g.append(ro)
+            inner_g.append(ri)
+        for i in range(segs_u):
+            for j in range(segs_v):
+                bm.faces.new([outer_g[i][j], outer_g[i+1][j], outer_g[i+1][j+1], outer_g[i][j+1]]).material_index = 0
+                u_mid = (i + 0.5) / segs_u
+                is_pink = (0.14 <= u_mid <= 0.78) and (2 <= j <= segs_v - 3)
+                bm.faces.new([inner_g[i][j+1], inner_g[i+1][j+1], inner_g[i+1][j], inner_g[i][j]]).material_index = 1 if is_pink else 0
+        for i in range(segs_u):
+            bm.faces.new([inner_g[i][0], outer_g[i][0], outer_g[i+1][0], inner_g[i+1][0]]).material_index = 0
+            bm.faces.new([outer_g[i][-1], inner_g[i][-1], inner_g[i+1][-1], outer_g[i+1][-1]]).material_index = 0
+        for j in range(segs_v):
+            bm.faces.new([inner_g[0][j], inner_g[0][j+1], outer_g[0][j+1], outer_g[0][j]]).material_index = 0
+            bm.faces.new([outer_g[-1][j], outer_g[-1][j+1], inner_g[-1][j+1], inner_g[-1][j]]).material_index = 0
+        # 2 gentle plush inner-ear fur tufts nestled inside pink ear cup (no blocky outer spikes!)
+        for tu, tv, tlen, tw in ((0.28, -0.10, 0.036, 0.010), (0.34, 0.10, 0.038, 0.010)):
+            t_base = base + rot_m @ Vector((tv * 0.055, -0.015, tu * 0.13))
+            t_tip = t_base + rot_m @ Vector((-side_sgn * 0.012, -0.016, tlen))
+            mid = (t_base + t_tip) * 0.5
+            vec = t_tip - t_base
+            q = Vector((0, 0, 1)).rotation_difference(vec.normalized())
+            res_t = bmesh.ops.create_cone(
+                bm, cap_ends=True, segments=6, radius1=tw, radius2=0.002, depth=vec.length,
+                matrix=Matrix.Translation(mid) @ q.to_matrix().to_4x4() @ Matrix.Diagonal((1.0, 0.55, 1.0, 1.0))
+            )
+            vs_t = set(res_t["verts"])
+            for f in bm.faces:
+                if all(v in vs_t for v in f.verts):
+                    f.material_index = 2
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        ear_obj.data.clear_geometry()
+        bm.to_mesh(ear_obj.data)
+        bm.free()
+        ear_obj.data.materials.clear()
+        ear_obj.data.materials.append(mat_outer)
+        ear_obj.data.materials.append(mat_pink)
+        ear_obj.data.materials.append(mat_fluff)
+        ear_obj.data.polygons.foreach_set("use_smooth", [True] * len(ear_obj.data.polygons))
+        ear_obj.data.update()
+        ear_obj.vertex_groups.clear()
+        vg = ear_obj.vertex_groups.new(name=bone_name)
+        vg.add(list(range(len(ear_obj.data.vertices))), 1.0, 'REPLACE')
+
+    # Note: after 180deg Z rot, character Left (+X) is Gem_CatEar_L, Right (-X) is Gem_CatEar_R!
+    upgrade_fluffy_cat_ear(bpy.data.objects["Gem_CatEar_L"], "Gem_CatEar_L", +1)
+    upgrade_fluffy_cat_ear(bpy.data.objects["Gem_CatEar_R"], "Gem_CatEar_R", -1)
+
+    # Add 3 delicate orbiting 4-point mini star jewels around the floating champagne-gold tiara!
+    tiara = bpy.data.objects.get("Gem_TiaraCrown")
+    if tiara:
+        t_bm = bmesh.new()
+        t_bm.from_mesh(tiara.data)
+        zs = [v.co.z for v in t_bm.verts]
+        tc_z = (min(zs) + max(zs)) * 0.5 - 0.008
+        for ang_deg, r_orb, sr in ((25, 0.215, 0.022), (155, 0.215, 0.020), (90, 0.195, 0.017)):
+            ang = math.radians(ang_deg)
+            c = Vector((math.cos(ang) * r_orb, math.sin(ang) * r_orb * 0.85, tc_z + (0.025 if ang_deg == 90 else -0.012)))
+            rm = Matrix.Translation(c) @ Euler((0, 0, ang - math.pi / 2)).to_matrix().to_4x4()
+            ring = [t_bm.verts.new(rm @ Vector((math.sin(k*math.pi/4)*(sr if k%2==0 else sr*0.28), 0, math.cos(k*math.pi/4)*(sr if k%2==0 else sr*0.28)))) for k in range(8)]
+            vf = t_bm.verts.new(rm @ Vector((0, sr*0.28, 0)))
+            vb = t_bm.verts.new(rm @ Vector((0, -sr*0.28, 0)))
+            for k in range(8):
+                k2 = (k + 1) % 8
+                t_bm.faces.new([ring[k], ring[k2], vf]).material_index = 1
+                t_bm.faces.new([ring[k2], ring[k], vb]).material_index = 1
+        t_bm.to_mesh(tiara.data)
+        t_bm.free()
+        tiara.data.update()
+        tiara.vertex_groups.clear()
+        vg_t = tiara.vertex_groups.new(name="Gem_Tiara")
+        vg_t.add(list(range(len(tiara.data.vertices))), 1.0, 'REPLACE')
 
     # 3. Spherize Face_00_SKIN normals for soft 2D anime lighting
     spherize_face_normals(face_obj)
