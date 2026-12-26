@@ -5,7 +5,7 @@ import { VRM, VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { BackgroundConfig, CameraConfig, DebugConfig, DEFAULT_DEBUG, FaceRigState } from '../types';
 import { createPhysicsState, stepPhysics } from '../engine/physics';
 
-const VRM_ASSET_VER = '6.0';
+const VRM_ASSET_VER = '7.1';
 const DEFAULT_VRM_URL = `./assets/models/gemini_vtuber.vrm?v=${VRM_ASSET_VER}`;
 const DEFAULT_GLB_URL = `./assets/models/gemini_vtuber.glb?v=${VRM_ASSET_VER}`;
 
@@ -875,7 +875,7 @@ export const Stage3D: React.FC<Stage3DProps> = ({
             zIndex: 8,
           }}
         >
-          <div>3D {activeFormat.toUpperCase()} v6.0 · Asset v{VRM_ASSET_VER}</div>
+          <div>3D {activeFormat.toUpperCase()} v7.1 · Asset v{VRM_ASSET_VER}</div>
           <div>
             Meshes: {meshStats.meshes} · Tris: {meshStats.tris.toLocaleString()} · Mats: {meshStats.mats} · Tex: {meshStats.textures}
           </div>
