@@ -5,7 +5,7 @@ import { VRM, VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { BackgroundConfig, CameraConfig, DebugConfig, DEFAULT_DEBUG, FaceRigState } from '../types';
 import { createPhysicsState, stepPhysics } from '../engine/physics';
 
-const VRM_ASSET_VER = '2.3';
+const VRM_ASSET_VER = '6.0';
 const DEFAULT_VRM_URL = `./assets/models/gemini_vtuber.vrm?v=${VRM_ASSET_VER}`;
 const DEFAULT_GLB_URL = `./assets/models/gemini_vtuber.glb?v=${VRM_ASSET_VER}`;
 
@@ -365,8 +365,8 @@ export const Stage3D: React.FC<Stage3DProps> = ({
           pos: obj.position.clone(),
         });
 
-        // Custom Gemini accessory bones (tiara levitation, plus ear/tail fallback if not SpringBone)
-        if (name === 'Gem_Tiara') bones.tiara = save();
+        // Custom Gemini accessory bones (tiara levitation: supports both v5 Gem_Tiara & v6 VRoid Gem_TiaraCrown)
+        if (name === 'Gem_Tiara' || name === 'Gem_TiaraCrown') bones.tiara = save();
         else if (name === 'Gem_CatEar_L' && !springControlledObjects.has(obj)) bones.earL = save();
         else if (name === 'Gem_CatEar_R' && !springControlledObjects.has(obj)) bones.earR = save();
         else if (name === 'Gem_Tail_01' && !springControlledObjects.has(obj)) bones.tail1 = save();
@@ -759,20 +759,20 @@ export const Stage3D: React.FC<Stage3DProps> = ({
         bones.tiara.bone.rotation.y = bones.tiara.rot.y + Math.sin(t * 0.9) * 0.16;
       }
 
-      // Anchor & animate 4-point stardust particles around the tiara crown
+      // Anchor & animate 4-point stardust particles around the tiara crown (auto-scales to 1.273m v6 VRoid or 1.63m)
       if (loadedRoot) {
         if (bones.tiara) {
           bones.tiara.bone.getWorldPosition(tiaraWorldPos);
           modelPivot.worldToLocal(tiaraWorldPos);
-          tiaraSparkleGroup.position.set(tiaraWorldPos.x, tiaraWorldPos.y + 0.04, tiaraWorldPos.z);
+          tiaraSparkleGroup.position.set(tiaraWorldPos.x, tiaraWorldPos.y + 0.03, tiaraWorldPos.z);
         } else {
           const headNode = activeVrm?.humanoid?.getNormalizedBoneNode('head') || bones.head?.bone;
           if (headNode) {
             headNode.getWorldPosition(tiaraWorldPos);
             modelPivot.worldToLocal(tiaraWorldPos);
-            tiaraSparkleGroup.position.set(tiaraWorldPos.x, tiaraWorldPos.y + 0.29, tiaraWorldPos.z);
+            tiaraSparkleGroup.position.set(tiaraWorldPos.x, tiaraWorldPos.y + frameRef.height * 0.18, tiaraWorldPos.z);
           } else {
-            tiaraSparkleGroup.position.set(0, frameRef.targetY + 0.28, 0);
+            tiaraSparkleGroup.position.set(0, frameRef.height * 0.96, 0);
           }
         }
         const emotionBoost = 1 + rig.sparkle * 0.65 + rig.mouthSmile * 0.25;
@@ -875,7 +875,7 @@ export const Stage3D: React.FC<Stage3DProps> = ({
             zIndex: 8,
           }}
         >
-          <div>3D {activeFormat.toUpperCase()} v5.2 · Asset v{VRM_ASSET_VER}</div>
+          <div>3D {activeFormat.toUpperCase()} v6.0 · Asset v{VRM_ASSET_VER}</div>
           <div>
             Meshes: {meshStats.meshes} · Tris: {meshStats.tris.toLocaleString()} · Mats: {meshStats.mats} · Tex: {meshStats.textures}
           </div>
