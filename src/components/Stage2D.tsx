@@ -1,5 +1,13 @@
 import React, { useEffect, useRef } from 'react';
-import { BackgroundConfig, CameraConfig, DebugConfig, DEFAULT_DEBUG, FaceRigState } from '../types';
+import {
+  BackgroundConfig,
+  CameraConfig,
+  DebugConfig,
+  DEFAULT_DEBUG,
+  DEFAULT_EXTRAS,
+  FaceRigState,
+  StudioExtrasConfig,
+} from '../types';
 import { createPhysicsState, stepPhysics } from '../engine/physics';
 
 const ASSET_VER = '2.3';
@@ -10,6 +18,7 @@ interface Stage2DProps {
   background: BackgroundConfig;
   camera: CameraConfig;
   debug?: DebugConfig;
+  extras?: StudioExtrasConfig;
   onCameraChange?: (next: CameraConfig) => void;
   interactive?: boolean;
 }
@@ -159,6 +168,7 @@ export const Stage2D: React.FC<Stage2DProps> = ({
   background,
   camera,
   debug = DEFAULT_DEBUG,
+  extras = DEFAULT_EXTRAS,
   onCameraChange,
   interactive = true,
 }) => {
@@ -169,8 +179,8 @@ export const Stage2D: React.FC<Stage2DProps> = ({
   const rigBonesRef = useRef<Record<string, RigBoneDef>>({});
   const canvasDimRef = useRef({ width: 1024, height: 1792 });
   const physRef = useRef(createPhysicsState());
-  const propsRef = useRef({ physicsBounce, background, camera, debug });
-  propsRef.current = { physicsBounce, background, camera, debug };
+  const propsRef = useRef({ physicsBounce, background, camera, debug, extras });
+  propsRef.current = { physicsBounce, background, camera, debug, extras };
 
   // Load 31-layer Live2D v2 RGBA manifest & PNGs (cache-busted via ?v=ASSET_VER)
   useEffect(() => {
@@ -608,19 +618,67 @@ export const Stage2D: React.FC<Stage2DProps> = ({
           ctx.restore();
         };
 
+        const ext = propsRef.current.extras;
+        const squash = ext.contour.squashStrength;
+        // Wave 4 Live2D Pseudo-3D Mesh Squeeze / Perspective Deformation + 2D Actions!
+        const pseudo3dScaleX = Math.cos(yaw * 0.48 * squash) * ext.contour.cheekWidth;
+        const pseudo3dSkewY = yaw * 0.042 * squash;
+        let actDx = ext.bodyPose.bodyLeanX * 26;
+        let actDy = 0;
+        let actRot = ext.bodyPose.bodyLeanX * 0.06;
+        let actScaleX = 1;
+        let actScaleY = 1;
+        if (ext.action === 'bounce') {
+          const b = Math.abs(Math.sin(t * 7.5));
+          actDy = -b * 42;
+          actScaleX = 1 + (0.5 - b) * 0.06;
+          actScaleY = 1 - (0.5 - b) * 0.06;
+        } else if (ext.action === 'wave') {
+          actRot = Math.sin(t * 7) * 0.055;
+        } else if (ext.action === 'cheer') {
+          actDy = -Math.abs(Math.sin(t * 9)) * 28;
+          actRot = Math.sin(t * 9) * 0.04;
+        } else if (ext.action === 'nod') {
+          actDy = Math.sin(t * 6.5) * 18;
+        } else if (ext.action === 'spin') {
+          actScaleX = Math.cos(t * 4.2);
+          if (Math.abs(actScaleX) < 0.14) actScaleX = actScaleX < 0 ? -0.14 : 0.14;
+        }
+
+        // Apply Lighting, Outfit & Shader Preset CSS Filter on Canvas 2D context
+        const filters: string[] = [];
+        const bright = Math.max(0.55, Math.min(1.6, 0.45 + ext.lighting.keyIntensity * 0.5));
+        filters.push(`brightness(${bright.toFixed(2)})`);
+        if (ext.lighting.shaderPreset === 'anime_toon') filters.push('contrast(1.16) saturate(1.22)');
+        else if (ext.lighting.shaderPreset === 'cyber_neon') filters.push('contrast(1.22) saturate(1.38) hue-rotate(-10deg)');
+        else if (ext.lighting.shaderPreset === 'soft_pastel') filters.push('contrast(0.94) saturate(1.08) brightness(1.06)');
+        if (ext.outfit === 'school') filters.push('hue-rotate(-18deg)');
+        else if (ext.outfit === 'cyber') filters.push('hue-rotate(28deg) saturate(1.25)');
+        else if (ext.outfit === 'maid') filters.push('saturate(0.75) contrast(1.08)');
+        if (ext.lighting.warmth > 0.15) filters.push(`sepia(${(ext.lighting.warmth * 0.22).toFixed(2)})`);
+
         ctx.save();
-        ctx.translate(centerX, centerY);
-        ctx.scale(scale, scale);
+        ctx.filter = filters.join(' ');
+        ctx.translate(centerX + actDx * scale, centerY + actDy * scale);
+        ctx.transform(
+          scale * pseudo3dScaleX * actScaleX,
+          pseudo3dSkewY * scale,
+          0,
+          scale * actScaleY,
+          0,
+          0
+        );
+        if (actRot !== 0) ctx.rotate(actRot);
         ctx.translate(-srcW / 2, -srcH / 2);
 
         const layerMap = layerMapRef.current;
 
-        // Precision facial calibration to match concept art eye spacing, height, scale & tucked neck
+        // Precision facial calibration + Wave 4 eyeScale contour slider
         const EYE_OUT_DX = 8;
         const EYE_DOWN_DY = 5;
         const BROW_DOWN_DY = 3;
-        const EYE_SCALE_X = 1.12;
-        const EYE_SCALE_Y = 1.08;
+        const EYE_SCALE_X = 1.12 * ext.contour.eyeScale;
+        const EYE_SCALE_Y = 1.08 * ext.contour.eyeScale;
 
         for (const layer of layers) {
           const id = layer.id;
@@ -919,6 +977,109 @@ export const Stage2D: React.FC<Stage2DProps> = ({
             ctx.stroke();
             ctx.fillStyle = '#ffffff';
             ctx.fillText(name, pt.x + 11, pt.y + 5);
+          }
+          ctx.restore();
+        }
+
+        // Wave 4 Handheld 2D Props (Mic, Star Wand, Coffee, Dried Fish!)
+        if (ext.prop !== 'none') {
+          const propIcon =
+            ext.prop === 'mic'
+              ? '🎤'
+              : ext.prop === 'wand'
+              ? '🪄'
+              : ext.prop === 'coffee'
+              ? '🧋'
+              : '🐟';
+          const px = srcW * 0.68 + Math.sin(t * 3.2) * 8;
+          const py = srcH * 0.54 + Math.cos(t * 2.8) * 10 - (ext.action === 'wave' ? 50 : 0);
+          ctx.save();
+          ctx.filter = 'none';
+          ctx.translate(px, py);
+          ctx.rotate(Math.sin(t * 3.5) * 0.14);
+          ctx.font = '128px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(propIcon, 0, 0);
+          ctx.restore();
+        }
+
+        // Wave 4 Floating Hydrogen-chan Pet (氫基米 Pet) + Pet Accessories (Crown / Glasses / Bow / Wizard Hat)!
+        if (ext.pet === 'hydrogen') {
+          const petX = srcW * 0.18 + Math.cos(t * 1.8) * 26;
+          const petY = srcH * 0.42 + Math.sin(t * 2.6) * 22;
+          ctx.save();
+          ctx.filter = 'none';
+          ctx.translate(petX, petY);
+          // Soft cyan-starlight aura
+          const aura = ctx.createRadialGradient(0, 0, 14, 0, 0, 96);
+          aura.addColorStop(0, 'rgba(56, 189, 248, 0.48)');
+          aura.addColorStop(1, 'rgba(56, 189, 248, 0)');
+          ctx.fillStyle = aura;
+          ctx.beginPath();
+          ctx.arc(0, 0, 96, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Cute chubby Hydrogen-chan slime-cat orb body
+          ctx.fillStyle = '#e0f2fe';
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.arc(0, 8, 52, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Cat ears
+          ctx.beginPath();
+          ctx.moveTo(-36, -26);
+          ctx.lineTo(-48, -60);
+          ctx.lineTo(-14, -40);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(36, -26);
+          ctx.lineTo(48, -60);
+          ctx.lineTo(14, -40);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Heterochromia mini eyes + blush
+          ctx.fillStyle = '#fb7299';
+          ctx.beginPath();
+          ctx.arc(-18, 4, 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fbbf24';
+          ctx.beginPath();
+          ctx.arc(18, 4, 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(251, 114, 153, 0.45)';
+          ctx.beginPath();
+          ctx.ellipse(-28, 18, 10, 5, 0, 0, Math.PI * 2);
+          ctx.ellipse(28, 18, 10, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Pet smile
+          ctx.strokeStyle = '#0369a1';
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.arc(0, 14, 8, 0.15 * Math.PI, 0.85 * Math.PI);
+          ctx.stroke();
+
+          // Pet Outfit / Accessory!
+          if (ext.petOutfit !== 'none') {
+            const acc =
+              ext.petOutfit === 'crown'
+                ? '👑'
+                : ext.petOutfit === 'glasses'
+                ? '🕶️'
+                : ext.petOutfit === 'bow'
+                ? '🎀'
+                : '🧙';
+            ctx.font = ext.petOutfit === 'glasses' ? '52px sans-serif' : '58px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(acc, 0, ext.petOutfit === 'glasses' ? 4 : -64);
           }
           ctx.restore();
         }

@@ -15,6 +15,71 @@ export type ExpressionPresetId =
   | 'gloom'
   | 'angry';
 
+export type ActionPresetId = 'none' | 'wave' | 'bounce' | 'cheer' | 'nod' | 'spin';
+export type OutfitId = 'default' | 'school' | 'cyber' | 'maid';
+export type PropId = 'none' | 'mic' | 'wand' | 'coffee' | 'fish';
+export type PetId = 'none' | 'hydrogen';
+export type PetOutfitId = 'none' | 'crown' | 'glasses' | 'bow' | 'wizard';
+export type ShaderPresetId = 'standard' | 'anime_toon' | 'cyber_neon' | 'soft_pastel';
+
+export interface FaceContourConfig {
+  cheekWidth: number;      // 0.85 .. 1.15
+  eyeScale: number;        // 0.85 .. 1.25
+  squashStrength: number;  // 0 .. 2.0 (2D Live2D pseudo-3D squeeze intensity)
+}
+
+export interface BodyPoseConfig {
+  fullBodyMocap: boolean;
+  leftArmRaise: number;    // 0 .. 1
+  rightArmRaise: number;   // 0 .. 1
+  bodyLeanX: number;       // -1 .. 1
+  bodyTwist: number;       // -1 .. 1
+}
+
+export interface LightingConfig {
+  keyIntensity: number;    // 0.4 .. 2.2
+  rimIntensity: number;    // 0 .. 2.0
+  warmth: number;          // -1 (cool) .. 1 (warm)
+  shaderPreset: ShaderPresetId;
+}
+
+export interface StudioExtrasConfig {
+  action: ActionPresetId;
+  outfit: OutfitId;
+  prop: PropId;
+  pet: PetId;
+  petOutfit: PetOutfitId;
+  contour: FaceContourConfig;
+  bodyPose: BodyPoseConfig;
+  lighting: LightingConfig;
+}
+
+export const DEFAULT_EXTRAS: StudioExtrasConfig = {
+  action: 'none',
+  outfit: 'default',
+  prop: 'none',
+  pet: 'hydrogen',
+  petOutfit: 'crown',
+  contour: {
+    cheekWidth: 1.0,
+    eyeScale: 1.0,
+    squashStrength: 1.0,
+  },
+  bodyPose: {
+    fullBodyMocap: true,
+    leftArmRaise: 0,
+    rightArmRaise: 0,
+    bodyLeanX: 0,
+    bodyTwist: 0,
+  },
+  lighting: {
+    keyIntensity: 1.15,
+    rimIntensity: 0.75,
+    warmth: 0.08,
+    shaderPreset: 'standard',
+  },
+};
+
 export interface FaceRigState {
   headYaw: number;       // -1 .. 1 (left .. right)
   headPitch: number;     // -1 .. 1 (down .. up)
@@ -56,6 +121,8 @@ export interface CameraConfig {
   zoom: number; // 0.5 .. 2.4
   panX: number; // -0.5 .. 0.5
   panY: number; // -0.5 .. 0.5
+  orbitYaw?: number;   // -1.4 .. 1.4 (synced 1:1 with OBS Receiver!)
+  orbitPitch?: number; // -0.45 .. 0.45 (synced 1:1 with OBS Receiver!)
 }
 
 export type ShadingMode = 'lit' | 'unlit' | 'normal' | 'wireframe';
@@ -65,6 +132,7 @@ export interface DebugConfig {
   showRigging: boolean;
   shadingMode: ShadingMode;
   showTextureInfo: boolean;
+  showDebugViewer?: boolean; // On-canvas Live Camera Feed + Joint Skeleton Debug Overlay
 }
 
 export const DEFAULT_DEBUG: DebugConfig = {
@@ -72,6 +140,7 @@ export const DEFAULT_DEBUG: DebugConfig = {
   showRigging: false,
   shadingMode: 'lit',
   showTextureInfo: false,
+  showDebugViewer: false,
 };
 
 export interface SyncPacket {
@@ -83,6 +152,7 @@ export interface SyncPacket {
   physicsBounce: number;
   background: BackgroundConfig;
   camera: CameraConfig;
+  extras?: StudioExtrasConfig;
 }
 
 export const DEFAULT_RIG: FaceRigState = {
@@ -115,6 +185,8 @@ export const DEFAULT_CAMERA: CameraConfig = {
   zoom: 1.0,
   panX: 0,
   panY: 0,
+  orbitYaw: 0,
+  orbitPitch: 0,
 };
 
 export const DEFAULT_BACKGROUND: BackgroundConfig = {

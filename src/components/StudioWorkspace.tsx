@@ -18,6 +18,7 @@ import {
   Video,
 } from 'lucide-react';
 import {
+  ActionPresetId,
   BackgroundConfig,
   BackgroundMode,
   CameraConfig,
@@ -26,6 +27,7 @@ import {
   DEFAULT_BACKGROUND,
   DEFAULT_CAMERA,
   DEFAULT_DEBUG,
+  DEFAULT_EXTRAS,
   DEFAULT_OVERRIDES,
   DEFAULT_RIG,
   EXPRESSION_PRESETS,
@@ -33,7 +35,12 @@ import {
   ExpressionPresetId,
   FaceRigState,
   Locale,
+  OutfitId,
+  PetOutfitId,
+  PropId,
+  ShaderPresetId,
   ShadingMode,
+  StudioExtrasConfig,
   StudioMode,
   TrackingSource,
 } from '../types';
@@ -48,6 +55,7 @@ import { generateRoomId, ObsHostBroadcaster, SyncStatus } from '../engine/obsSyn
 import { Stage2D } from './Stage2D';
 import { Stage3D } from './Stage3D';
 import { EmoteOverlay } from './EmoteOverlay';
+import { DebugOverlay } from './DebugOverlay';
 import { ObsModal } from './ObsModal';
 
 interface StudioWorkspaceProps {
@@ -84,7 +92,35 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   const [background, setBackground] = useState<BackgroundConfig>({ ...DEFAULT_BACKGROUND });
   const [camera, setCamera] = useState<CameraConfig>({ ...DEFAULT_CAMERA });
   const [debug, setDebug] = useState<DebugConfig>({ ...DEFAULT_DEBUG });
-  const [debugOpen, setDebugOpen] = useState(false);
+  const [extras, setExtras] = useState<StudioExtrasConfig>({ ...DEFAULT_EXTRAS });
+  const [debugOpen, setDebugOpen] = useState(true);
+  const [rightTab, setRightTab] = useState<'expr' | 'stage' | 'wardrobe' | 'debug'>('stage');
+  const [rightSubTab, setRightSubTab] = useState<string>('cam');
+  const [rebindingId, setRebindingId] = useState<string | null>(null);
+  const [hotkeys, setHotkeys] = useState<Record<string, string>>(() => {
+    const defaults: Record<string, string> = {
+      'expr:neutral': '1',
+      'expr:smile': '2',
+      'expr:wink': '3',
+      'expr:surprised': '4',
+      'expr:blush': '5',
+      'expr:hype': '6',
+      'expr:gloom': '7',
+      'expr:angry': '8',
+      'act:wave': 'q',
+      'act:bounce': 'w',
+      'act:cheer': 'e',
+      'act:nod': 'r',
+      'act:spin': 't',
+    };
+    try {
+      const saved = localStorage.getItem('cp-vtuber-hotkeys-v4');
+      if (saved) return { ...defaults, ...JSON.parse(saved) };
+    } catch {
+      // ignore
+    }
+    return defaults;
+  });
 
   const [roomId, setRoomId] = useState<string>(() => generateRoomId());
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('local');
@@ -127,8 +163,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   overridesRef.current = overrides;
   const activePresetRef = useRef<ExpressionPresetId>(activePreset);
   activePresetRef.current = activePreset;
-  const studioMetaRef = useRef({ studioMode, character, background, camera });
-  studioMetaRef.current = { studioMode, character, background, camera };
+  const studioMetaRef = useRef({ studioMode, character, background, camera, extras });
+  studioMetaRef.current = { studioMode, character, background, camera, extras };
 
   const webcamHandleRef = useRef<WebcamTrackerHandle | null>(null);
   const broadcasterRef = useRef<ObsHostBroadcaster | null>(null);
@@ -246,6 +282,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           physicsBounce: ov.physicsBounce,
           background: meta.background,
           camera: meta.camera,
+          extras: meta.extras,
         });
       }
 
@@ -264,26 +301,45 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
     }));
   }, []);
 
-  // Keyboard hotkeys 1-8
+  const toggleAction = useCallback((act: ActionPresetId) => {
+    setExtras((prev) => ({ ...prev, action: prev.action === act ? 'none' : act }));
+  }, []);
+
+  // Custom Rebindable Keyboard Hotkeys (Expressions + Actions!)
   useEffect(() => {
-    const keyMap: Record<string, ExpressionPresetId> = {
-      '1': 'neutral',
-      '2': 'smile',
-      '3': 'wink',
-      '4': 'surprised',
-      '5': 'blush',
-      '6': 'hype',
-      '7': 'gloom',
-      '8': 'angry',
-    };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      const preset = keyMap[e.key];
-      if (preset) applyPreset(preset);
+      const key = e.key.toLowerCase();
+      if (rebindingId) {
+        e.preventDefault();
+        if (key !== 'escape') {
+          setHotkeys((prev) => {
+            const next = { ...prev, [rebindingId]: key };
+            try {
+              localStorage.setItem('cp-vtuber-hotkeys-v4', JSON.stringify(next));
+            } catch {
+              // ignore
+            }
+            return next;
+          });
+        }
+        setRebindingId(null);
+        return;
+      }
+      for (const [bindId, boundKey] of Object.entries(hotkeys)) {
+        if (boundKey.toLowerCase() === key) {
+          if (bindId.startsWith('expr:')) {
+            applyPreset(bindId.slice(5) as ExpressionPresetId);
+          } else if (bindId.startsWith('act:')) {
+            toggleAction(bindId.slice(4) as ActionPresetId);
+          }
+          break;
+        }
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [applyPreset]);
+  }, [applyPreset, toggleAction, hotkeys, rebindingId]);
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -689,21 +745,81 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               <Sparkles size={14} />
               <span>{t.expressionsTitle}</span>
             </div>
-            <div className="preset-grid">
-              {presetList.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  data-testid={`dock-preset-${p.id}`}
-                  className={`preset-btn ${activePreset === p.id ? 'active' : ''}`}
-                  onClick={() => applyPreset(p.id)}
-                >
-                  <kbd>{p.keyNum}</kbd>
-                  <span>{p.label}</span>
-                </button>
-              ))}
+            <div className="preset-grid" data-testid="custom-hotkey-menu">
+              {presetList.map((p) => {
+                const bindId = `expr:${p.id}`;
+                const boundKey = (hotkeys[bindId] || p.keyNum).toUpperCase();
+                return (
+                  <div key={p.id} style={{ display: 'flex', gap: 3 }}>
+                    <button
+                      type="button"
+                      data-testid={`dock-preset-${p.id}`}
+                      className={`preset-btn ${activePreset === p.id ? 'active' : ''}`}
+                      style={{ flex: 1 }}
+                      onClick={() => applyPreset(p.id)}
+                    >
+                      <span>{p.label}</span>
+                    </button>
+                    <button
+                      type="button"
+                      title={locale === 'en' ? 'Click to rebind hotkey' : '點擊自訂快捷鍵'}
+                      data-testid={`rebind-${p.id}`}
+                      className={`preset-btn ${rebindingId === bindId ? 'active' : ''}`}
+                      style={{ width: 32, padding: '4px 2px', justifyContent: 'center' }}
+                      onClick={() => setRebindingId(rebindingId === bindId ? null : bindId)}
+                    >
+                      <kbd>{rebindingId === bindId ? '…' : boundKey}</kbd>
+                    </button>
+                  </div>
+                );
+              })}
             </div>
-            <p className="panel-hint">{t.hotkeyHint}</p>
+            <div className="panel-title" style={{ marginTop: 10 }}>
+              <Play size={13} />
+              <span>{locale === 'en' ? 'Action Hotkeys' : locale === 'ja' ? 'アクション設定' : '動作快捷鍵'}</span>
+            </div>
+            <div className="preset-grid" style={{ marginTop: 6 }}>
+              {(
+                [
+                  { id: 'wave', label: locale === 'en' ? 'Wave' : '揮手' },
+                  { id: 'bounce', label: locale === 'en' ? 'Bounce' : '彈跳' },
+                  { id: 'cheer', label: locale === 'en' ? 'Cheer' : '歡呼' },
+                  { id: 'nod', label: locale === 'en' ? 'Nod' : '點頭' },
+                  { id: 'spin', label: locale === 'en' ? 'Spin' : '轉身' },
+                ] as { id: ActionPresetId; label: string }[]
+              ).map((act) => {
+                const bindId = `act:${act.id}`;
+                const boundKey = (hotkeys[bindId] || '').toUpperCase();
+                return (
+                  <div key={act.id} style={{ display: 'flex', gap: 3 }}>
+                    <button
+                      type="button"
+                      data-testid={`dock-action-${act.id}`}
+                      className={`preset-btn ${extras.action === act.id ? 'active' : ''}`}
+                      style={{ flex: 1 }}
+                      onClick={() => toggleAction(act.id)}
+                    >
+                      <span>{act.label}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`preset-btn ${rebindingId === bindId ? 'active' : ''}`}
+                      style={{ width: 32, padding: '4px 2px', justifyContent: 'center' }}
+                      onClick={() => setRebindingId(rebindingId === bindId ? null : bindId)}
+                    >
+                      <kbd>{rebindingId === bindId ? '…' : boundKey}</kbd>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="panel-hint">
+              {rebindingId
+                ? locale === 'en'
+                  ? 'Press any key to bind (ESC to cancel)...'
+                  : '請按下任意鍵完成綁定（ESC 取消）…'
+                : t.hotkeyHint}
+            </p>
           </div>
         </aside>
 
@@ -719,6 +835,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               background={background}
               camera={camera}
               debug={debug}
+              extras={extras}
               onCameraChange={setCamera}
             />
           ) : (
@@ -728,12 +845,20 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               background={background}
               camera={camera}
               debug={debug}
+              extras={extras}
               modelUrl={customModelUrl}
               onCameraChange={setCamera}
             />
           )}
 
           <EmoteOverlay preset={activePreset} camera={camera} studioMode={studioMode} />
+          <DebugOverlay
+            visible={Boolean(debug.showDebugViewer)}
+            trackingSource={trackingSource}
+            rigRef={combinedRigRef}
+            bodyPose={extras.bodyPose}
+            videoEl={null}
+          />
 
           <div className="stage-overlay-pill">
             <span className={`live-dot ${trackingSource === 'webcam' ? 'cam' : ''}`} />
@@ -743,14 +868,388 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           </div>
         </main>
 
-        {/* Desktop Right Inspector */}
+        {/* Desktop Right Multi-Category Tab + Sub-Tab Inspector */}
         <aside className="dock-right">
-          {renderBackgroundControls()}
-          <div className="panel-divider" />
-          {renderCameraControls()}
-          <div className="panel-divider" />
-          {/* Collapsible 2D & 3D Debug Inspector */}
+          <div
+            data-testid="right-category-tabs"
+            style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 4, marginBottom: 10 }}
+          >
+            {(
+              [
+                { id: 'expr', label: locale === 'en' ? 'Face' : '表情動作', defSub: 'contour' },
+                { id: 'stage', label: locale === 'en' ? 'Stage' : '舞台光影', defSub: 'cam' },
+                { id: 'wardrobe', label: locale === 'en' ? 'Items' : '換裝寵物', defSub: 'pet' },
+                { id: 'debug', label: 'Debug', defSub: 'debug' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                data-testid={`rtab-${tab.id}`}
+                className={`preset-btn ${rightTab === tab.id ? 'active' : ''}`}
+                style={{ padding: '6px 4px', fontSize: 11, justifyContent: 'center' }}
+                onClick={() => {
+                  setRightTab(tab.id);
+                  setRightSubTab(tab.defSub);
+                }}
+              >
+                <span>{tab.label}</span>
+              </button>
+            ))}
+          </div>
+
+          {rightTab === 'stage' && (
+            <>
+              <div style={{ display: 'flex', gap: 4, marginBottom: 10 }}>
+                {[
+                  { id: 'cam', label: locale === 'en' ? 'BG & Cam' : '背景鏡頭' },
+                  { id: 'light', label: locale === 'en' ? 'Lighting' : '打光色溫' },
+                  { id: 'shader', label: 'Shader' },
+                ].map((sub) => (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    className={`preset-btn ${rightSubTab === sub.id ? 'active' : ''}`}
+                    style={{ flex: 1, fontSize: 11, justifyContent: 'center' }}
+                    onClick={() => setRightSubTab(sub.id)}
+                  >
+                    <span>{sub.label}</span>
+                  </button>
+                ))}
+              </div>
+              {rightSubTab === 'cam' && (
+                <>
+                  {renderBackgroundControls()}
+                  <div className="panel-divider" />
+                  {renderCameraControls()}
+                </>
+              )}
+              {rightSubTab === 'light' && (
+                <div className="panel-section">
+                  <label className="slider-row">
+                    <span>{locale === 'en' ? 'Key Light' : '主光強度'}</span>
+                    <span>{Math.round(extras.lighting.keyIntensity * 100)}%</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={0.4}
+                    max={2.0}
+                    step={0.05}
+                    value={extras.lighting.keyIntensity}
+                    onChange={(e) =>
+                      setExtras((p) => ({ ...p, lighting: { ...p.lighting, keyIntensity: Number(e.target.value) } }))
+                    }
+                  />
+                  <label className="slider-row">
+                    <span>{locale === 'en' ? 'Rim Light' : '輪廓補光'}</span>
+                    <span>{Math.round(extras.lighting.rimIntensity * 100)}%</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={2.0}
+                    step={0.05}
+                    value={extras.lighting.rimIntensity}
+                    onChange={(e) =>
+                      setExtras((p) => ({ ...p, lighting: { ...p.lighting, rimIntensity: Number(e.target.value) } }))
+                    }
+                  />
+                  <label className="slider-row">
+                    <span>{locale === 'en' ? 'Color Temp' : '暖冷色溫'}</span>
+                    <span>{Math.round(extras.lighting.warmth * 100)}</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={-1}
+                    max={1}
+                    step={0.05}
+                    value={extras.lighting.warmth}
+                    onChange={(e) =>
+                      setExtras((p) => ({ ...p, lighting: { ...p.lighting, warmth: Number(e.target.value) } }))
+                    }
+                  />
+                </div>
+              )}
+              {rightSubTab === 'shader' && (
+                <div className="panel-section">
+                  <div className="preset-grid">
+                    {(
+                      [
+                        { id: 'standard', label: 'Standard' },
+                        { id: 'anime_toon', label: 'Anime Toon' },
+                        { id: 'cyber_neon', label: 'Cyber Neon' },
+                        { id: 'soft_pastel', label: 'Soft Pastel' },
+                      ] as { id: ShaderPresetId; label: string }[]
+                    ).map((sh) => (
+                      <button
+                        key={sh.id}
+                        type="button"
+                        className={`preset-btn ${extras.lighting.shaderPreset === sh.id ? 'active' : ''}`}
+                        onClick={() =>
+                          setExtras((p) => ({ ...p, lighting: { ...p.lighting, shaderPreset: sh.id } }))
+                        }
+                      >
+                        <span>{sh.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
+          {rightTab === 'expr' && (
+            <>
+              <div style={{ display: 'flex', gap: 4, marginBottom: 10 }}>
+                {[
+                  { id: 'contour', label: locale === 'en' ? 'Face Contour' : '臉部輪廓' },
+                  { id: 'body', label: locale === 'en' ? 'Body Pose' : '肢體動作' },
+                ].map((sub) => (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    className={`preset-btn ${rightSubTab === sub.id ? 'active' : ''}`}
+                    style={{ flex: 1, fontSize: 11, justifyContent: 'center' }}
+                    onClick={() => setRightSubTab(sub.id)}
+                  >
+                    <span>{sub.label}</span>
+                  </button>
+                ))}
+              </div>
+              {rightSubTab === 'contour' ? (
+                <div className="panel-section">
+                  <label className="slider-row">
+                    <span>{locale === 'en' ? '2D Pseudo-3D Squeeze' : '2D 偽 3D 擠壓強度'}</span>
+                    <span>{Math.round(extras.contour.squashStrength * 100)}%</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={2}
+                    step={0.05}
+                    value={extras.contour.squashStrength}
+                    onChange={(e) =>
+                      setExtras((p) => ({ ...p, contour: { ...p.contour, squashStrength: Number(e.target.value) } }))
+                    }
+                  />
+                  <label className="slider-row">
+                    <span>{locale === 'en' ? 'Cheek Width' : '臉頰寬度'}</span>
+                    <span>{Math.round(extras.contour.cheekWidth * 100)}%</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={0.85}
+                    max={1.15}
+                    step={0.01}
+                    value={extras.contour.cheekWidth}
+                    onChange={(e) =>
+                      setExtras((p) => ({ ...p, contour: { ...p.contour, cheekWidth: Number(e.target.value) } }))
+                    }
+                  />
+                  <label className="slider-row">
+                    <span>{locale === 'en' ? 'Eye Scale' : '雙眼比例'}</span>
+                    <span>{Math.round(extras.contour.eyeScale * 100)}%</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={0.85}
+                    max={1.25}
+                    step={0.02}
+                    value={extras.contour.eyeScale}
+                    onChange={(e) =>
+                      setExtras((p) => ({ ...p, contour: { ...p.contour, eyeScale: Number(e.target.value) } }))
+                    }
+                  />
+                </div>
+              ) : (
+                <div className="panel-section">
+                  <button
+                    type="button"
+                    className={`preset-btn ${extras.bodyPose.fullBodyMocap ? 'active' : ''}`}
+                    style={{ width: '100%', marginBottom: 8 }}
+                    onClick={() =>
+                      setExtras((p) => ({
+                        ...p,
+                        bodyPose: { ...p.bodyPose, fullBodyMocap: !p.bodyPose.fullBodyMocap },
+                      }))
+                    }
+                  >
+                    <span>
+                      {locale === 'en' ? 'VRM Full-Body Mocap' : 'VRM 全身動捕聯動'}:{' '}
+                      {extras.bodyPose.fullBodyMocap ? 'ON' : 'OFF'}
+                    </span>
+                  </button>
+                  <label className="slider-row">
+                    <span>{locale === 'en' ? 'Left Arm Raise' : '左手舉起'}</span>
+                    <span>{Math.round(extras.bodyPose.leftArmRaise * 100)}%</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={extras.bodyPose.leftArmRaise}
+                    onChange={(e) =>
+                      setExtras((p) => ({ ...p, bodyPose: { ...p.bodyPose, leftArmRaise: Number(e.target.value) } }))
+                    }
+                  />
+                  <label className="slider-row">
+                    <span>{locale === 'en' ? 'Right Arm Raise' : '右手舉起'}</span>
+                    <span>{Math.round(extras.bodyPose.rightArmRaise * 100)}%</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={extras.bodyPose.rightArmRaise}
+                    onChange={(e) =>
+                      setExtras((p) => ({ ...p, bodyPose: { ...p.bodyPose, rightArmRaise: Number(e.target.value) } }))
+                    }
+                  />
+                  <label className="slider-row">
+                    <span>{locale === 'en' ? 'Body Lean X' : '身體傾側'}</span>
+                    <span>{Math.round(extras.bodyPose.bodyLeanX * 100)}%</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={-1}
+                    max={1}
+                    step={0.05}
+                    value={extras.bodyPose.bodyLeanX}
+                    onChange={(e) =>
+                      setExtras((p) => ({ ...p, bodyPose: { ...p.bodyPose, bodyLeanX: Number(e.target.value) } }))
+                    }
+                  />
+                </div>
+              )}
+            </>
+          )}
+
+          {rightTab === 'wardrobe' && (
+            <>
+              <div style={{ display: 'flex', gap: 4, marginBottom: 10 }}>
+                {[
+                  { id: 'outfit', label: locale === 'en' ? 'Outfit' : '2D 換裝' },
+                  { id: 'prop', label: locale === 'en' ? 'Props' : '小道具' },
+                  { id: 'pet', label: locale === 'en' ? 'Pet' : '氫基米 Pet' },
+                ].map((sub) => (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    data-testid={`rsub-${sub.id}`}
+                    className={`preset-btn ${rightSubTab === sub.id ? 'active' : ''}`}
+                    style={{ flex: 1, fontSize: 11, justifyContent: 'center' }}
+                    onClick={() => setRightSubTab(sub.id)}
+                  >
+                    <span>{sub.label}</span>
+                  </button>
+                ))}
+              </div>
+              {rightSubTab === 'outfit' && (
+                <div className="panel-section">
+                  <div className="preset-grid">
+                    {(
+                      [
+                        { id: 'default', label: locale === 'en' ? 'Starlight' : '星光原版' },
+                        { id: 'school', label: locale === 'en' ? 'Academy' : '學院水手' },
+                        { id: 'cyber', label: locale === 'en' ? 'Cyberpunk' : '賽博霓虹' },
+                        { id: 'maid', label: locale === 'en' ? 'Classic Maid' : '典雅女僕' },
+                      ] as { id: OutfitId; label: string }[]
+                    ).map((o) => (
+                      <button
+                        key={o.id}
+                        type="button"
+                        className={`preset-btn ${extras.outfit === o.id ? 'active' : ''}`}
+                        onClick={() => setExtras((p) => ({ ...p, outfit: o.id }))}
+                      >
+                        <span>{o.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {rightSubTab === 'prop' && (
+                <div className="panel-section">
+                  <div className="preset-grid">
+                    {(
+                      [
+                        { id: 'none', label: locale === 'en' ? 'None' : '無道具' },
+                        { id: 'mic', label: '🎤 麥克風' },
+                        { id: 'wand', label: '🪄 星光杖' },
+                        { id: 'coffee', label: '🧋 珍珠奶茶' },
+                        { id: 'fish', label: '🐟 小魚乾' },
+                      ] as { id: PropId; label: string }[]
+                    ).map((pr) => (
+                      <button
+                        key={pr.id}
+                        type="button"
+                        className={`preset-btn ${extras.prop === pr.id ? 'active' : ''}`}
+                        onClick={() => setExtras((p) => ({ ...p, prop: pr.id }))}
+                      >
+                        <span>{pr.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {rightSubTab === 'pet' && (
+                <div className="panel-section">
+                  <button
+                    type="button"
+                    data-testid="toggle-hydrogen-pet"
+                    className={`preset-btn ${extras.pet === 'hydrogen' ? 'active' : ''}`}
+                    style={{ width: '100%', marginBottom: 8 }}
+                    onClick={() =>
+                      setExtras((p) => ({ ...p, pet: p.pet === 'hydrogen' ? 'none' : 'hydrogen' }))
+                    }
+                  >
+                    <span>
+                      🫧 {locale === 'en' ? 'Hydrogen-chan Pet' : '氫基米陪伴寵物'}:{' '}
+                      {extras.pet === 'hydrogen' ? 'ON' : 'OFF'}
+                    </span>
+                  </button>
+                  <div className="panel-title" style={{ marginBottom: 6 }}>
+                    <span>{locale === 'en' ? 'Pet Accessories' : '寵物裝扮'}</span>
+                  </div>
+                  <div className="preset-grid">
+                    {(
+                      [
+                        { id: 'none', label: locale === 'en' ? 'None' : '無' },
+                        { id: 'crown', label: '👑 小皇冠' },
+                        { id: 'glasses', label: '🕶️ 酷墨鏡' },
+                        { id: 'bow', label: '🎀 蝴蝶結' },
+                        { id: 'wizard', label: '🧙 巫師帽' },
+                      ] as { id: PetOutfitId; label: string }[]
+                    ).map((po) => (
+                      <button
+                        key={po.id}
+                        type="button"
+                        className={`preset-btn ${extras.petOutfit === po.id ? 'active' : ''}`}
+                        onClick={() => setExtras((p) => ({ ...p, petOutfit: po.id }))}
+                      >
+                        <span>{po.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
+          {rightTab === 'debug' && (
           <div className="panel-section">
+            <button
+              type="button"
+              data-testid="debug-viewer-toggle"
+              className={`preset-btn ${debug.showDebugViewer ? 'active' : ''}`}
+              style={{ width: '100%', marginBottom: 8 }}
+              onClick={() => setDebug((d) => ({ ...d, showDebugViewer: !d.showDebugViewer }))}
+            >
+              <span>
+                🎥 {locale === 'en' ? 'On-Canvas Camera & Joint Debug' : '畫面疊加鏡頭與關節點 Debug'}
+              </span>
+            </button>
             <button
               type="button"
               className="panel-title-row"
@@ -837,6 +1336,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               </div>
             )}
           </div>
+          )}
+          {rightTab === 'expr' && (
+          <>
           <div className="panel-divider" />
           <div className="panel-section">
             <div className="panel-title-row">
@@ -888,6 +1390,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               ))}
             </div>
           </div>
+          </>
+          )}
         </aside>
       </div>
 

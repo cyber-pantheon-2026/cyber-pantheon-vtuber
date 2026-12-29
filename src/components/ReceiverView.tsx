@@ -4,9 +4,11 @@ import {
   CameraConfig,
   DEFAULT_BACKGROUND,
   DEFAULT_CAMERA,
+  DEFAULT_EXTRAS,
   DEFAULT_RIG,
   ExpressionPresetId,
   FaceRigState,
+  StudioExtrasConfig,
   StudioMode,
 } from '../types';
 import { ObsReceiverClient } from '../engine/obsSync';
@@ -35,6 +37,7 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
     mode: 'transparent',
   });
   const [camera, setCamera] = useState<CameraConfig>({ ...DEFAULT_CAMERA });
+  const [extras, setExtras] = useState<StudioExtrasConfig>({ ...DEFAULT_EXTRAS });
   const [activePreset, setActivePreset] = useState<ExpressionPresetId>('neutral');
   const [connected, setConnected] = useState(false);
 
@@ -57,6 +60,7 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
         setStudioMode(packet.studioMode);
         setPhysicsBounce(packet.physicsBounce);
         setCamera(packet.camera);
+        if (packet.extras) setExtras(packet.extras);
         setActivePreset(packet.rig.activePreset ?? 'neutral');
         // Keep transparent by default unless host explicitly chooses chroma/image
         setBackground(packet.background);
@@ -90,6 +94,7 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
           physicsBounce={physicsBounce}
           background={background}
           camera={camera}
+          extras={extras}
           interactive={false}
         />
       ) : (
@@ -98,6 +103,7 @@ export const ReceiverView: React.FC<ReceiverViewProps> = ({
           physicsBounce={physicsBounce}
           background={background}
           camera={camera}
+          extras={extras}
           interactive={false}
         />
       )}

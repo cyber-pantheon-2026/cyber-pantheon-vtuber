@@ -2,8 +2,17 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader, GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRM, VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
-import { BackgroundConfig, CameraConfig, DebugConfig, DEFAULT_DEBUG, FaceRigState } from '../types';
+import {
+  BackgroundConfig,
+  CameraConfig,
+  DebugConfig,
+  DEFAULT_DEBUG,
+  DEFAULT_EXTRAS,
+  FaceRigState,
+  StudioExtrasConfig,
+} from '../types';
 import { createPhysicsState, stepPhysics } from '../engine/physics';
+import { applyVrmFullBodyPose } from '../engine/vrmMocapSolver';
 
 const VRM_ASSET_VER = '7.1';
 const DEFAULT_VRM_URL = `./assets/models/gemini_vtuber.vrm?v=${VRM_ASSET_VER}`;
@@ -15,6 +24,7 @@ interface Stage3DProps {
   background: BackgroundConfig;
   camera: CameraConfig;
   debug?: DebugConfig;
+  extras?: StudioExtrasConfig;
   modelUrl?: string | null;
   onCameraChange?: (next: CameraConfig) => void;
   interactive?: boolean;
@@ -103,15 +113,16 @@ export const Stage3D: React.FC<Stage3DProps> = ({
   background,
   camera,
   debug = DEFAULT_DEBUG,
+  extras = DEFAULT_EXTRAS,
   modelUrl,
   onCameraChange,
   interactive = true,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const physRef = useRef(createPhysicsState());
-  const propsRef = useRef({ physicsBounce, background, camera, debug });
-  propsRef.current = { physicsBounce, background, camera, debug };
-  const orbitRef = useRef({ yaw: 0, pitch: 0 });
+  const propsRef = useRef({ physicsBounce, background, camera, debug, extras });
+  propsRef.current = { physicsBounce, background, camera, debug, extras };
+  const orbitRef = useRef({ yaw: camera.orbitYaw ?? 0, pitch: camera.orbitPitch ?? 0 });
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [activeFormat, setActiveFormat] = useState<'vrm' | 'glb' | 'none'>('none');
   const [meshStats, setMeshStats] = useState<{ meshes: number; tris: number; mats: number; textures: number } | null>(null);
@@ -526,8 +537,8 @@ export const Stage3D: React.FC<Stage3DProps> = ({
       dragMode = isPan ? 'pan' : 'orbit';
       sx = e.clientX;
       sy = e.clientY;
-      startYaw = orbitRef.current.yaw;
-      startPitch = orbitRef.current.pitch;
+      startYaw = propsRef.current.camera.orbitYaw ?? orbitRef.current.yaw;
+      startPitch = propsRef.current.camera.orbitPitch ?? orbitRef.current.pitch;
       startPanX = propsRef.current.camera.panX;
       startPanY = propsRef.current.camera.panY;
       renderer.domElement.style.cursor = isPan ? 'grabbing' : 'move';
@@ -544,8 +555,17 @@ export const Stage3D: React.FC<Stage3DProps> = ({
           panY: Number(Math.max(-1, Math.min(1, startPanY + dy)).toFixed(3)),
         });
       } else if (dragMode === 'orbit') {
-        orbitRef.current.yaw = Math.max(-1.4, Math.min(1.4, startYaw + (e.clientX - sx) * 0.006));
-        orbitRef.current.pitch = Math.max(-0.45, Math.min(0.45, startPitch + (e.clientY - sy) * 0.005));
+        const nextYaw = Number(Math.max(-1.4, Math.min(1.4, startYaw + (e.clientX - sx) * 0.006)).toFixed(3));
+        const nextPitch = Number(Math.max(-0.45, Math.min(0.45, startPitch + (e.clientY - sy) * 0.005)).toFixed(3));
+        orbitRef.current.yaw = nextYaw;
+        orbitRef.current.pitch = nextPitch;
+        if (onCameraChange) {
+          onCameraChange({
+            ...propsRef.current.camera,
+            orbitYaw: nextYaw,
+            orbitPitch: nextPitch,
+          });
+        }
       }
     };
     const onUp = (e: PointerEvent) => {
@@ -582,7 +602,7 @@ export const Stage3D: React.FC<Stage3DProps> = ({
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
 
-      const { physicsBounce: bounce, camera: cam, debug: dbg } = propsRef.current;
+      const { physicsBounce: bounce, camera: cam, debug: dbg, extras: ext } = propsRef.current;
       const rig = rigRef.current;
       const phys = stepPhysics(physRef.current, rig, bounce, dt);
       const t = phys.time;
@@ -637,10 +657,14 @@ export const Stage3D: React.FC<Stage3DProps> = ({
       cam3d.position.set(lookX, lookY + 0.03, dist);
       cam3d.lookAt(lookX, lookY, 0);
 
-      // Orbit + subtle breathing lift
-      modelPivot.rotation.y = orbitRef.current.yaw;
-      modelPivot.rotation.x = orbitRef.current.pitch;
-      modelPivot.position.y = phys.breath * 0.008 * bounce;
+      // Orbit (100% synced from CameraConfig -> OBS Receiver rotates 1:1 with Studio!) + subtle breathing lift
+      const syncedYaw = cam.orbitYaw ?? orbitRef.current.yaw;
+      const syncedPitch = cam.orbitPitch ?? orbitRef.current.pitch;
+      orbitRef.current.yaw = syncedYaw;
+      orbitRef.current.pitch = syncedPitch;
+      modelPivot.rotation.y = syncedYaw + (ext.action === 'spin' ? Math.sin(t * 3.5) * 0.35 : 0);
+      modelPivot.rotation.x = syncedPitch;
+      modelPivot.position.y = phys.breath * 0.008 * bounce + (ext.action === 'bounce' ? Math.abs(Math.sin(t * 7.5)) * 0.06 : 0);
 
       const blinkL = Math.min(1, Math.max(rig.eyeBlinkLeft, phys.autoBlink));
       const blinkR = Math.min(1, Math.max(rig.eyeBlinkRight, phys.autoBlink));
@@ -703,6 +727,9 @@ export const Stage3D: React.FC<Stage3DProps> = ({
         setVrmExpr(activeVrm, 'surprised', rig.surprised);
         setVrmExpr(activeVrm, 'angry', angryVal);
         setVrmExpr(activeVrm, 'sad', gloomVal);
+
+        // Wave 4 VRM 1.0 Full-Body Mocap & Action Pose Solver (54-bone normalized quaternion slerp)
+        applyVrmFullBodyPose(activeVrm, rig, ext.bodyPose, ext.action, t, dt);
 
         // Drive real VRM SpringBone physics + normalized humanoid + expressions
         activeVrm.update(dt * Math.max(0.25, bounce));
